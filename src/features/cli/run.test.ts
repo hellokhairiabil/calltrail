@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fixture } from '../analyzer/test-helpers.js';
+import { fixture } from '../../test-support/fixture.js';
 import type { Graph } from '../graph/index.js';
 import { run } from './index.js';
 

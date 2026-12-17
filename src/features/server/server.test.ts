@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { analyze } from '../analyzer/index.js';
-import { fixture } from '../analyzer/test-helpers.js';
+import { fixture } from '../../test-support/fixture.js';
 import type { ErrorResponse, Graph, SourceResponse } from '../graph/index.js';
 import { startServer } from './index.js';
 import type { RunningServer } from './index.js';
