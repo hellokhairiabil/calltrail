@@ -48,7 +48,7 @@ describe('parseCommand', () => {
     [['analyze', 'a', 'b'], 'Unexpected argument: b'],
     [['serve', 'a', '--port', 'abc'], 'Invalid port: abc'],
     [['serve', 'a', '--port', '70000'], 'Invalid port: 70000'],
-    [['serve', 'a', '--port', '-1'], 'Invalid port: -1'],
+    [['serve', 'a', '--port=-1'], 'Invalid port: -1'],
   ])('rejects %j', (argv, message) => {
     expect(parseCommand(argv)).toEqual({ kind: 'usage-error', message });
   });
