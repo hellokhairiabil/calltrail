@@ -47,3 +47,15 @@ export interface Graph {
   symbols: SymbolInfo[];
   edges: Edge[];
 }
+
+/** Payload of `GET /api/source?id=<symbolId>`. */
+export interface SourceResponse {
+  symbol: SymbolInfo;
+  /** The exact source lines `symbol.line` to `symbol.endLine`, joined with "\n". */
+  code: string;
+}
+
+/** Payload of every non-2xx response from `/api/*`. */
+export interface ErrorResponse {
+  error: string;
+}
