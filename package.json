@@ -4,8 +4,8 @@
   "description": "Trace JavaScript call paths in stacked panels",
   "scripts": {
     "test": "vitest run",
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "repository": {
     "type": "git",
