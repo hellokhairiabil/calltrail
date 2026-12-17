@@ -1,0 +1,137 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { analyze } from './analyze.js';
+import type { Graph } from '../graph/index.js';
+import { fixture } from './test-helpers.js';
+
+/** Small seeded generator, so a failing seed can be replayed exactly. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface Expected {
+  from: string;
+  callee: string;
+  kind: 'call' | 'callback';
+  resolution: 'resolved' | 'external' | 'unresolved';
+  to: string | null;
+}
+
+const key = (e: Expected): string => `${e.from} ${e.kind} ${e.callee} ${e.resolution} ${e.to ?? '-'}`;
+
+/**
+ * Writes a random program whose edges are known from how it was built.
+ * Every bug found in the analyzer so far came from guessing a target for a call whose target
+ * the program does not fix, so the generator mixes both kinds.
+ */
+function generate(seed: number): { source: string; expected: Expected[] } {
+  const rnd = mulberry32(seed);
+  const int = (n: number): number => Math.floor(rnd() * n);
+  const count = 2 + int(6);
+  const name = (i: number): string => `f${i}`;
+  const expected: Expected[] = [];
+  const lines: string[] = ['function pick(x) {', '  return x ? f0 : f1;', '}', ''];
+
+  for (let i = 0; i < count; i++) {
+    const from = `p.js#${name(i)}`;
+    const body: string[] = [];
+    const add = (text: string, ...edges: Omit<Expected, 'from'>[]): void => {
+      body.push(`  ${text}`);
+      for (const e of edges) expected.push({ from, ...e });
+    };
+    for (let s = 0, n = int(6); s < n; s++) {
+      const j = int(count);
+      switch (int(6)) {
+        case 0: // A named function: always resolved.
+          add(`${name(j)}(a);`, { callee: name(j), kind: 'call', resolution: 'resolved', to: `p.js#${name(j)}` });
+          break;
+        case 1: // A parameter: dynamic dispatch, never a guess.
+          add('cb(a);', { callee: 'cb', kind: 'call', resolution: 'unresolved', to: null });
+          break;
+        case 2: // A variable that holds whatever `pick` returned.
+          add(
+            `const h${s} = pick(a); h${s}();`,
+            { callee: 'pick', kind: 'call', resolution: 'resolved', to: 'p.js#pick' },
+            { callee: `h${s}`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
+        case 3: // A method on an untyped value.
+          add('a.go();', { callee: 'a.go', kind: 'call', resolution: 'unresolved', to: null });
+          break;
+        case 4: // A built-in: outside the project.
+          add('Math.max(1, 2);', { callee: 'Math.max', kind: 'call', resolution: 'external', to: null });
+          break;
+        default: // A function passed by reference.
+          add(
+            `[1].map(${name(j)});`,
+            { callee: '[1].map', kind: 'call', resolution: 'external', to: null },
+            { callee: name(j), kind: 'callback', resolution: 'resolved', to: `p.js#${name(j)}` },
+          );
+      }
+    }
+    lines.push(`function ${name(i)}(a, cb) {`, ...body, '}', '');
+  }
+  return { source: lines.join('\n'), expected };
+}
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+
+describe('generated programs', () => {
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
+    'seed %i: every edge matches what the program says, nothing is guessed',
+    (seed) => {
+      const { source, expected } = generate(seed);
+      const dir = mkdtempSync(path.join(tmpdir(), 'calltrail-gen-'));
+      dirs.push(dir);
+      writeFileSync(path.join(dir, 'p.js'), source);
+
+      const graph = analyze(dir);
+      const actual = graph.edges
+        .filter((e) => e.from !== 'p.js#pick')
+        .map((e) => key({ from: e.from, callee: e.callee, kind: e.kind === 'callback' ? 'callback' : 'call', resolution: e.resolution, to: e.to }));
+
+      expect(actual.sort(), `replay with seed ${seed}\n${source}`).toEqual(expected.map(key).sort());
+    },
+  );
+});
+
+describe('every fixture graph', () => {
+  const names = ['esm-basic', 'classes', 'cjs', 'dynamic', 'with-tests'];
+
+  const invariants = (g: Graph): string[] => {
+    const ids = new Set(g.symbols.map((s) => s.id));
+    const problems: string[] = [];
+    if (ids.size !== g.symbols.length) problems.push('duplicate symbol ids');
+    for (const s of g.symbols) {
+      if (s.line < 1 || s.endLine < s.line) problems.push(`bad range ${s.id}`);
+      if (s.file.startsWith('/') || s.file.includes('\\')) problems.push(`not root-relative ${s.id}`);
+    }
+    for (const e of g.edges) {
+      if (!ids.has(e.from)) problems.push(`edge from unknown ${e.from}`);
+      if (e.resolution === 'resolved' && (e.to === null || !ids.has(e.to))) problems.push(`resolved edge to nothing ${e.from} ${e.callee}`);
+      if (e.resolution !== 'resolved' && e.to !== null) problems.push(`${e.resolution} edge with a target ${e.from} ${e.callee}`);
+      if (e.kind === 'callback' && e.resolution !== 'resolved') problems.push(`callback not resolved ${e.callee}`);
+    }
+    return problems;
+  };
+
+  it.each(names)('%s holds the graph invariants', (name) => {
+    expect(invariants(analyze(fixture(name), { includeTests: true }))).toEqual([]);
+  });
+
+  it.each(names)('%s gives the same graph twice', (name) => {
+    expect(JSON.stringify(analyze(fixture(name)))).toBe(JSON.stringify(analyze(fixture(name))));
+  });
+});
