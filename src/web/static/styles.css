@@ -1,0 +1,373 @@
+/* calltrail: a calm reading surface. Panels are sheets laid along a trail; the newest one is the figure. */
+
+/* ---- tokens ------------------------------------------------------------------------------------------ */
+:root {
+  color-scheme: light dark;
+
+  /* One spacing scale, in rem so the user's root font size is honoured. */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+
+  /* One type scale. */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.125rem;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-code: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --radius-s: 0.25rem;
+  --radius-m: 0.5rem;
+  --panel-w: 31rem;
+  --row-h: max(2rem, 32px);
+  --hit-h: max(1.75rem, 28px);
+  --bar-h: 3.5rem;
+
+  /* Motion: one strong ease-out, short durations. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --t-press: 120ms;
+  --t-ui: 160ms;
+  --t-enter: 240ms;
+
+  /* Light palette: pale moss-grey ground, near-white sheets, teal waypoint accent. */
+  --ground: #e4e9e6;
+  --sheet: #fbfcfb;
+  --sheet-2: #f1f4f2;
+  --sheet-recede: #f0f3f1;
+  --line: #cdd5d1;
+  --line-strong: #98a6a0;
+  --ink: #16201d;
+  --ink-2: #44534e;
+  --ink-3: #566560;
+  --ink-recede: #2b3834;
+  --accent: #0a6f7a;
+  --accent-ink: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-mid: color-mix(in srgb, var(--accent) 24%, transparent);
+  --focus: #0a6f7a;
+  --danger: #a8321f;
+  --shadow: 0 1px 2px rgb(20 40 34 / 0.08), 0 8px 24px rgb(20 40 34 / 0.12);
+
+  --k-function: #2556a8;
+  --k-arrow: #6a3fb8;
+  --k-method: #1c6b45;
+  --k-constructor: #8a5200;
+  --k-class: #a02f62;
+  --k-module: #4d5b56;
+
+  --tok-keyword: #6a3fb8;
+  --tok-string: #1c6b45;
+  --tok-template: #1c6b45;
+  --tok-number: #8a5200;
+  --tok-regex: #a02f62;
+  --tok-comment: #586762;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0c0f0e;
+    --sheet: #161b19;
+    --sheet-2: #1d2421;
+    --sheet-recede: #121715;
+    --line: #29322f;
+    --line-strong: #4b5853;
+    --ink: #e7efec;
+    --ink-2: #aab9b4;
+    --ink-3: #93a29d;
+    --ink-recede: #c3d0cb;
+    --accent: #52c7d2;
+    --accent-ink: #04191b;
+    --focus: #7ddbe4;
+    --danger: #ff8d79;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.5);
+
+    --k-function: #8fb4ff;
+    --k-arrow: #bba4ff;
+    --k-method: #7fd3a0;
+    --k-constructor: #f0b36b;
+    --k-class: #f19ac0;
+    --k-module: #a3b2ad;
+
+    --tok-keyword: #bba4ff;
+    --tok-string: #7fd3a0;
+    --tok-template: #7fd3a0;
+    --tok-number: #f0b36b;
+    --tok-regex: #f19ac0;
+    --tok-comment: #8e9d98;
+  }
+}
+
+/* ---- page -------------------------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--fs-md) / 1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+.noscript {
+  margin: var(--s-5);
+  padding: var(--s-4);
+  background: var(--sheet);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- app bar ----------------------------------------------------------------------------------------- */
+.app-bar {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  min-height: var(--bar-h);
+  padding: var(--s-2) var(--s-4);
+  background: var(--sheet);
+  border-bottom: 1px solid var(--line);
+}
+
+/* The mark is a short trail: two waypoints joined by a line, drawn with gradients. */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--font-code);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.brand::before {
+  content: "";
+  width: 1.25rem;
+  height: 0.75rem;
+  background:
+    radial-gradient(circle at 0.25rem 50%, var(--accent) 0 0.2rem, transparent 0.21rem),
+    radial-gradient(circle at calc(100% - 0.25rem) 50%, var(--accent) 0 0.2rem, transparent 0.21rem),
+    linear-gradient(var(--accent), var(--accent)) center / calc(100% - 0.5rem) 2px no-repeat;
+}
+
+.app-search {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 34rem;
+}
+.app-filters {
+  flex: 0 0 auto;
+}
+.app-status {
+  flex: 1 1 10rem;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: end;
+}
+
+/* Search */
+.search {
+  position: relative;
+}
+.search-input {
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 2.25rem 0 var(--s-3);
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--ink);
+  background: var(--sheet-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  transition: border-color var(--t-ui) var(--ease-out), background-color var(--t-ui) var(--ease-out);
+}
+.search-input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+.search.is-active .search-input {
+  background: var(--sheet);
+  border-color: var(--accent);
+}
+.search-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.search-hint {
+  position: absolute;
+  top: 50%;
+  right: var(--s-2);
+  translate: 0 -50%;
+  min-width: 1.25rem;
+  padding: 0 var(--s-1);
+  font: var(--fs-xs) / 1.25rem var(--font-code);
+  text-align: center;
+  color: var(--ink-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  pointer-events: none;
+}
+.search.is-active .search-hint {
+  display: none;
+}
+
+.search-list {
+  position: absolute;
+  inset: calc(100% + var(--s-1)) 0 auto 0;
+  z-index: 30;
+  max-height: min(24rem, 60vh);
+  margin: 0;
+  padding: var(--s-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  background: var(--sheet);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow);
+  transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out), display 120ms allow-discrete;
+}
+@starting-style {
+  .search-list {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.opt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--row-h);
+  padding: 0 var(--s-2);
+  border-radius: var(--radius-s);
+  cursor: default;
+}
+.opt[aria-selected="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.opt-name {
+  overflow: hidden;
+  font-family: var(--font-code);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opt-name b {
+  font-weight: 700;
+  color: var(--accent);
+}
+.opt-file {
+  max-width: 14rem;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.search-empty {
+  padding: var(--s-3);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+
+/* Filter chips */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+}
+.filters-label {
+  margin-inline-end: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+.chip {
+  min-height: var(--hit-h);
+  padding: 0 var(--s-3);
+  font-size: var(--fs-sm);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color var(--t-ui) var(--ease-out), border-color var(--t-ui) var(--ease-out), transform var(--t-press) var(--ease-out);
+}
+.chip[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.chip:active {
+  transform: scale(0.97);
+}
+
+/* ---- trail ------------------------------------------------------------------------------------------- */
+.trail {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s-3);
+  min-height: 0;
+  padding: var(--s-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--s-3);
+}
