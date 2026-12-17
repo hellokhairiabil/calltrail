@@ -108,7 +108,7 @@ describe('generated programs', () => {
 });
 
 describe('every fixture graph', () => {
-  const names = ['esm-basic', 'classes', 'cjs', 'dynamic', 'with-tests'];
+  const names = ['esm-basic', 'classes', 'cjs', 'dynamic', 'with-tests', 'assigned'];
 
   const invariants = (g: Graph): string[] => {
     const ids = new Set(g.symbols.map((s) => s.id));

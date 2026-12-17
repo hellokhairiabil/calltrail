@@ -32,7 +32,7 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
     nameNode: Node,
     bodyNode: Node,
     rangeNode: Node,
-  ): void => {
+  ): SymbolInfo => {
     const file = relativePosix(root, sf.getFilePath());
     const line = rangeNode.getStartLineNumber();
     let id = `${file}#${qualified}`;
@@ -49,6 +49,7 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
     byId.set(id, info);
     byNameKey.set(nameKey(toPosix(sf.getFilePath()), nameNode.getStart()), info);
     byBody.set(bodyNode, info);
+    return info;
   };
 
   for (const sf of files) {
@@ -70,6 +71,18 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
         const keyword = node.getFirstChildByKind(SyntaxKind.ConstructorKeyword);
         if (Node.isClassDeclaration(cls) && cls.getName() && keyword) {
           add(sf, 'constructor', `${cls.getName()}.constructor`, keyword, node, node);
+        }
+      } else if (Node.isBinaryExpression(node) && node.getOperatorToken().getKind() === SyntaxKind.EqualsToken) {
+        // `app.set = function () {}`, `exports.start = () => {}`: a function stored on a property.
+        const left = node.getLeft();
+        const right = node.getRight();
+        if (Node.isPropertyAccessExpression(left) && (Node.isArrowFunction(right) || Node.isFunctionExpression(right))) {
+          const statement = node.getParent();
+          const range = Node.isExpressionStatement(statement) ? statement : node;
+          const info = add(sf, Node.isArrowFunction(right) ? 'arrow' : 'function', left.getText(), left.getNameNode(), right, range);
+          // TypeScript points a call at the function's own name when it has one, at the property otherwise.
+          const ownName = Node.isFunctionExpression(right) ? right.getNameNode() : undefined;
+          if (ownName) byNameKey.set(nameKey(toPosix(sf.getFilePath()), ownName.getStart()), info);
         }
       } else if (Node.isVariableDeclaration(node)) {
         const init = node.getInitializer();
