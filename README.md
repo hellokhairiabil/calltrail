@@ -1,0 +1,100 @@
+# calltrail
+
+Read JavaScript by following the calls. Pick a function and its source opens in a panel. Click anything it calls and that opens in the next panel to the right, so the path you took stays on screen.
+
+calltrail analyses a folder with the TypeScript compiler's own name resolution, serves the result on your machine, and shows it in the browser. Nothing leaves your computer.
+
+## Run it
+
+```sh
+git clone https://github.com/hellokhairiabil/calltrail
+cd calltrail
+npm install
+npm run build
+node dist/bin.js serve path/to/your/project
+```
+
+Then open the address it prints (`http://127.0.0.1:4173` by default).
+
+Other commands:
+
+```sh
+node dist/bin.js analyze path/to/project -o graph.json   # the call graph as JSON
+node dist/bin.js --help
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--port 4173` | Port for `serve`. `0` picks a free one. |
+| `--host 127.0.0.1` | Address for `serve`. Requests whose `Host` header does not match are refused. |
+| `--include glob` | Files to read, relative to the folder. Repeatable. Default: every `.js .jsx .mjs .cjs`. |
+| `--exclude glob` | Files to skip. Repeatable. Replaces the defaults (`node_modules`, `dist`, `build`, `coverage`, `*.min.js` and test files). |
+| `--include-tests` | Keep test files (`test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`). They are skipped by default because harness calls such as `it` and `describe` bury the code under test. |
+
+## Using it
+
+- Press `/` to search for a function, class or method. Results are ranked by name, then by path.
+- Click a call, or move with the arrow keys and press `Enter` or `→`, to open it as the next panel. Panels to its right are replaced.
+- **Called by** lists who calls the current function. Picking one walks the trail up a step.
+- `←` or `Backspace` closes the last panel. `Esc` leaves the search box.
+- Hovering a call highlights the lines in the source where it happens.
+- The filters at the top hide calls to code outside the project, calls that could not be resolved, functions only passed by reference, and `<module>` entries. Filters only change what lists show.
+- The open trail lives in the URL, so a reload or a shared link brings it back.
+
+## What it shows, and what it will not guess
+
+Every call is one of three things, and the app says which:
+
+- **Resolved**: the compiler found the function or method it names inside your project. It is a link you can follow.
+- **Outside the project**: it points into `node_modules`, a library definition or a built-in such as `Math.max`.
+- **Could not resolve**: the target depends on a value the code does not fix, for example a callback parameter, `const fn = pick(); fn()`, or a method on a value whose type is unknown. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
+
+A project written without type information resolves fewer method calls than a typed one. That is a limit of static analysis, not a bug.
+
+### Known gaps
+
+The analysis is approximate. Things it does not follow yet:
+
+- methods defined inside object literals, `exports.foo = function () {}`, class property arrows, getters and setters
+- `super()` calls
+- functions passed by reference through anything other than a plain name or `obj.name`
+- dynamic dispatch of any kind, `eval`, and `require` with a computed path
+
+Speed is bounded by the TypeScript checker, which does most of the work. On a laptop-class machine with two cores, the 142 files of the `express` repository take about 4 seconds with tests and about 1 second without them. The graph is computed once, when `serve` starts.
+
+## How it is built
+
+TypeScript, Node 22, one runtime dependency (`ts-morph`), and a browser app with no framework.
+
+The code is split by feature. Each feature is a folder with its code, its tests and an `index.ts` that is its only public door. Features never import files from inside another feature.
+
+```
+src/features/
+  graph/      the data model: symbols, edges, resolution states
+  analyzer/   reads a folder and produces a graph
+  source/     reads one symbol's lines, and only from files inside the analysed folder
+  server/     local HTTP server for the graph, the source and the app
+  cli/        the command line
+src/web/
+  features/   api, graph-view, trail, entry-search, panel, source-view, filters, keyboard, url-state
+  app/        the one place that wires them together
+```
+
+The HTTP contract between the server and the app is in [`docs/api.md`](docs/api.md). The plan and its limits are in [`docs/plan.md`](docs/plan.md).
+
+### Safety
+
+The server only answers requests for the symbols in the graph, reads only files inside the analysed folder (symlinks that leave it are refused), refuses a `Host` header that is not its own address, and sends no absolute paths to the browser.
+
+### Tests
+
+```sh
+npm test            # unit, property and end-to-end tests
+npm run typecheck   # both TypeScript configs
+```
+
+Several suites are generative with a seeded random generator, and a failure prints its seed so it can be replayed. The analyzer is tested against programs generated with known call structure, so a call that should stay unresolved can never quietly start resolving to a guess.
+
+## License
+
+MIT
