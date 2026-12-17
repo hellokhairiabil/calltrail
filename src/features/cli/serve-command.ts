@@ -49,7 +49,8 @@ export async function runServe(
   }
   const webRoot = path.resolve(command.webRoot ?? options.defaultWebRoot ?? DEFAULT_WEB_ROOT);
   if (!(await hasIndex(webRoot))) {
-    io.stderr.write(`calltrail: No web app found at ${webRoot}. Run "npm run build" first or pass --web-root.\n`);
+    io.stderr.write(`calltrail: The web app is not built (no index.html in ${webRoot}). Run "npm run build" or pass --web-root.\n`);
+    return 1;
   }
   const graph = analyzeDirectory(command);
   io.stderr.write(`calltrail: ${summarize(graph)}\n`);

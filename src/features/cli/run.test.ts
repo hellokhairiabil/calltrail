@@ -159,13 +159,15 @@ describe('serve', () => {
     expect(await done).toBe(0);
   });
 
-  it('warns when the web app is missing but still serves the API', async () => {
-    const abort = new AbortController();
-    const { done, url, t } = await startServe(['--web-root', path.join(scratch, 'absent')], abort.signal);
-    expect(t.err()).toContain('No web app found');
-    expect((await fetch(`${url}/api/graph`)).status).toBe(200);
-    abort.abort();
-    expect(await done).toBe(0);
+  it('fails before listening when the web app is not built', async () => {
+    const t = fakeIo();
+    const code = await run(['serve', fixture('classes'), '--port', '0', '--web-root', path.join(scratch, 'absent')], t.io, {
+      signal: AbortSignal.abort(),
+    });
+    expect(code).toBe(1);
+    expect(t.err()).toContain('not built');
+    expect(t.err()).toContain('npm run build');
+    expect(t.out()).toBe('');
   });
 
   it('returns immediately when the signal is already aborted', async () => {
