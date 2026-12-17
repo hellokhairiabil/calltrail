@@ -129,7 +129,7 @@ export function createPanel(symbol: SymbolInfo, source: Pick<SourceStore, 'peek'
   function start(): void {
     counter += 1;
     const token = counter;
-    state = startLoading(state, token);
+    state = startLoading(token);
     const cached = source.peek(symbol.id);
     if (cached !== undefined) {
       state = succeed(state, token, cached);

@@ -12,7 +12,7 @@ export type SourceState =
 export const idle: SourceState = { status: 'idle' };
 
 /** Begins a request. Every call gets a new token, which retires any response still on its way. */
-export function startLoading(_state: SourceState, token: number): SourceState {
+export function startLoading(token: number): SourceState {
   return { status: 'loading', token };
 }
 

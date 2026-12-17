@@ -13,7 +13,6 @@ import { createSourceStore } from '../features/source-store/index.js';
 import {
   clampSelection,
   closeFrom,
-  closeLast,
   emptyTrail,
   focusPanel,
   moveSelection,
