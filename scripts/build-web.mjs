@@ -17,7 +17,13 @@ const paths = {
 };
 
 export function compile(cwd = root) {
-  const result = spawnSync(paths.tsc, ['-p', paths.tsconfig], { cwd, encoding: 'utf8' });
+  // On Windows the .bin shim is a .cmd file, which only runs through a shell, so the path needs quoting.
+  const windows = process.platform === 'win32';
+  const result = spawnSync(windows ? `"${paths.tsc}"` : paths.tsc, ['-p', paths.tsconfig], {
+    cwd,
+    encoding: 'utf8',
+    shell: windows,
+  });
   if (result.error) throw new Error(`Could not start tsc: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`tsc failed (exit ${result.status}).\n${result.stdout}${result.stderr}`);
 }
