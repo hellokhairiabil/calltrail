@@ -4,12 +4,17 @@ import { createHashSync } from './hash-sync.js';
 function fakeWindow(initialHash = '') {
   const listeners = new Map<string, Set<() => void>>();
   const pushed: string[] = [];
+  const replaced: string[] = [];
   const location = { hash: initialHash, pathname: '/app/', search: '?x=1' };
   const win = {
     location,
     history: {
       pushState(_state: unknown, _title: string, url: string) {
         pushed.push(url);
+        location.hash = url.startsWith('#') ? url : '';
+      },
+      replaceState(_state: unknown, _title: string, url: string) {
+        replaced.push(url);
         location.hash = url.startsWith('#') ? url : '';
       },
     },
@@ -22,7 +27,7 @@ function fakeWindow(initialHash = '') {
     },
   };
   const fire = (type: string) => listeners.get(type)?.forEach((fn) => fn());
-  return { win: win as unknown as Window, pushed, location, fire };
+  return { win: win as unknown as Window, pushed, replaced, location, fire };
 }
 
 describe('createHashSync', () => {
@@ -38,6 +43,16 @@ describe('createHashSync', () => {
     sync.write(['a#1']);
     sync.write(['a#1', 'b']);
     expect(pushed).toEqual(['#a%231', '#a%231,b']);
+  });
+
+  it('replaces the current entry when asked, and still skips an identical hash', () => {
+    const { win, pushed, replaced } = fakeWindow('#a');
+    const sync = createHashSync(win);
+    sync.write(['b'], { replace: true });
+    sync.write(['b'], { replace: true });
+    sync.write([], { replace: true });
+    expect(pushed).toEqual([]);
+    expect(replaced).toEqual(['#b', '/app/?x=1']);
   });
 
   it('keeps path and query when the trail becomes empty', () => {

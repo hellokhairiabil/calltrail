@@ -204,7 +204,7 @@ async function boot(): Promise<void> {
     });
   }
 
-  function apply(next: TrailState, plan: FocusPlan, options: { writeHash?: boolean } = {}): void {
+  function apply(next: TrailState, plan: FocusPlan, options: { writeHash?: boolean; replaceHash?: boolean } = {}): void {
     const before = trail.ids;
     const keep = sharedPrefix(before, next.ids);
 
@@ -251,7 +251,7 @@ async function boot(): Promise<void> {
       reveal(focused);
     }
 
-    if (options.writeHash !== false) hashSync.write(trail.ids);
+    if (options.writeHash !== false) hashSync.write(trail.ids, { replace: options.replaceHash === true });
   }
 
   // --- input ----------------------------------------------------------------------------------------------
@@ -292,7 +292,8 @@ async function boot(): Promise<void> {
   // Back and forward move through earlier trails without taking focus away from where the user is.
   hashSync.subscribe((ids) => apply(prune(trailFromIds(ids), view.has), { kind: 'none' }, { writeHash: false }));
 
-  apply(prune(trailFromIds(hashSync.read()), view.has), { kind: 'none' });
+  // The first write only normalises the URL (unknown ids dropped, encoding canonical), so it must not add a history entry.
+  apply(prune(trailFromIds(hashSync.read()), view.has), { kind: 'none' }, { replaceHash: true });
 }
 
 boot().catch((error: unknown) => {
