@@ -24,3 +24,19 @@ describe('graph output', () => {
     expect(g.symbols.some((s) => s.file === 'format.js')).toBe(false);
   });
 });
+
+describe('test files', () => {
+  const files = (g: ReturnType<typeof analyze>) => [...new Set(g.edges.map((e) => e.file))].sort();
+
+  it('are left out by default because they bury the code under harness calls', () => {
+    expect(files(analyze(fixture('with-tests')))).toEqual([]);
+  });
+
+  it('come back with includeTests', () => {
+    expect(files(analyze(fixture('with-tests'), { includeTests: true }))).toEqual([
+      '__tests__/greet.js',
+      'index.spec.js',
+      'test/greet.js',
+    ]);
+  });
+});
