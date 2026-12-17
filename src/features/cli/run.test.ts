@@ -96,6 +96,16 @@ describe('analyze', () => {
     expect(rest.size).toBeGreaterThan(0);
   });
 
+  it('skips test files unless --include-tests is given', async () => {
+    const files = async (extra: string[]) => {
+      const t = fakeIo();
+      await run(['analyze', fixture('with-tests'), ...extra], t.io);
+      return [...new Set((JSON.parse(t.out()) as Graph).symbols.map((s) => s.file))].sort();
+    };
+    expect(await files([])).toEqual(['index.js']);
+    expect(await files(['--include-tests'])).toEqual(['__tests__/greet.js', 'index.js', 'index.spec.js', 'test/greet.js']);
+  });
+
   it('returns 1 for a missing directory and for a file', async () => {
     const missing = fakeIo();
     expect(await run(['analyze', path.join(scratch, 'nope')], missing.io)).toBe(1);
