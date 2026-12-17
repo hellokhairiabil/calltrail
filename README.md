@@ -47,7 +47,7 @@ Every call is one of three things, and the app says which:
 
 - **Resolved**: the compiler found the function or method it names inside your project. It is a link you can follow.
 - **Outside the project**: it points into `node_modules`, a library definition or a built-in such as `Math.max`.
-- **Could not resolve**: the target depends on a value the code does not fix, for example a callback parameter, `const fn = pick(); fn()`, or a method on a value whose type is unknown. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
+- **Could not resolve**: the target depends on a value the code does not fix, for example a callback parameter, `const fn = pick(); fn()`, a variable that is assigned again (`let h = a; if (x) h = b; h()`), a property assigned in more than one place, or a method on a value that could be one of several classes, is a parameter, or whose type is unknown. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
 
 A project written without type information resolves fewer method calls than a typed one. That is a limit of static analysis, not a bug.
 
@@ -57,7 +57,8 @@ The analysis is approximate. Things it does not follow yet:
 
 - methods defined inside object literals, class property arrows, getters and setters
 - `this.method()` inside plain functions, and methods called on request, response or other parameters whose type the code never states (so most of an Express-style app stays "could not resolve")
-- `super()` calls
+- `super()` calls, and `this.method()` when a subclass overrides the method (it points at the definition the compiler sees, not at the overrides)
+- `export default function () {}` without a name
 - functions passed by reference through anything other than a plain name or `obj.name`
 - dynamic dispatch of any kind, `eval`, and `require` with a computed path
 
