@@ -115,3 +115,25 @@ describe('rank properties', () => {
     });
   }
 });
+
+describe('rank positions', () => {
+  const positionsOf = (name: string, query: string): number[] => {
+    const [result] = rank(createSearchIndex([sym(name)]), query, { limit: 5 });
+    return result?.positions ?? [];
+  };
+
+  it('reports UTF-16 indexes of the original name when it holds an emoji', () => {
+    expect(positionsOf('\u{1F600}fn', 'fn')).toEqual([2, 3]);
+    expect(positionsOf('a\u{1F600}b', 'ab')).toEqual([0, 3]);
+  });
+
+  it('maps positions back when lowercasing changes the length', () => {
+    const name = '\u0130x';
+    expect(name.toLowerCase().length).toBeGreaterThan(name.length);
+    expect(positionsOf(name, 'x')).toEqual([1]);
+    for (const query of ['i', 'x', 'ix', '\u0130']) {
+      for (const at of positionsOf(name, query)) expect(at).toBeLessThan(name.length);
+    }
+  });
+});
+

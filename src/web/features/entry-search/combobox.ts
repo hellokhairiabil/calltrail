@@ -1,5 +1,6 @@
 import type { SymbolInfo } from '../../../features/graph/index.js';
 import { clear, h, uid } from '../../shared/dom.js';
+import { highlightSegments } from './highlight.js';
 import { createSearchIndex, rank } from './rank.js';
 import type { SearchIndex, SearchResult } from './rank.js';
 
@@ -24,21 +25,9 @@ const MAX_RESULTS = 40;
 
 function nameWithMatches(result: SearchResult): HTMLElement {
   const name = h('span', { class: 'opt-name' });
-  const matched = new Set(result.positions);
-  let run = '';
-  let runMatched = false;
-  const flush = (): void => {
-    if (run === '') return;
-    name.append(runMatched ? h('b', { text: run }) : document.createTextNode(run));
-    run = '';
-  };
-  [...result.symbol.name].forEach((char, index) => {
-    const isMatch = matched.has(index);
-    if (isMatch !== runMatched) flush();
-    runMatched = isMatch;
-    run += char;
-  });
-  flush();
+  for (const segment of highlightSegments(result.symbol.name, result.positions)) {
+    name.append(segment.matched ? h('b', { text: segment.text }) : document.createTextNode(segment.text));
+  }
   return name;
 }
 
@@ -175,6 +164,8 @@ export function createEntrySearch({ onChoose, onActiveChange }: EntrySearchOptio
         paintActive(true);
       }
     } else if (event.key === 'Enter') {
+      // Enter confirms an IME composition; it must not also pick a result.
+      if (event.isComposing) return;
       event.preventDefault();
       choose(active);
     } else if (event.key === 'Escape') {

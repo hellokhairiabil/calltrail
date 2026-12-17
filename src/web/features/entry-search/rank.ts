@@ -14,7 +14,10 @@ export interface SearchResult {
 
 interface Entry {
   symbol: SymbolInfo;
+  /** Lowercased name. */
   name: string;
+  /** For each UTF-16 index of `name`, the index in the original name it came from. Null when they line up. */
+  origin: readonly number[] | null;
   file: string;
   order: number;
 }
@@ -24,9 +27,35 @@ export interface SearchIndex {
   readonly entries: readonly Entry[];
 }
 
+const ASCII = /^[\x00-\x7f]*$/;
+
+/**
+ * Lowercases a name. `toLowerCase` can change the length (for example U+0130 becomes two code units), so
+ * non-ASCII names also get a map from lowered indexes back to the original ones.
+ */
+function lowerName(original: string): { name: string; origin: readonly number[] | null } {
+  if (ASCII.test(original)) return { name: original.toLowerCase(), origin: null };
+  let name = '';
+  const origin: number[] = [];
+  let at = 0;
+  for (const char of original) {
+    const lowered = char.toLowerCase();
+    for (let unit = 0; unit < lowered.length; unit += 1) origin.push(at);
+    name += lowered;
+    at += char.length;
+  }
+  return { name, origin };
+}
+
+/** Positions in the lowered name mapped to the original name, without duplicates. */
+function toOriginal(positions: number[], origin: readonly number[] | null): number[] {
+  if (origin === null) return positions;
+  return [...new Set(positions.map((position) => origin[position] ?? 0))];
+}
+
 /** Lowercases once, so ranking a keystroke does no allocation per symbol beyond the result. */
 export function createSearchIndex(symbols: readonly SymbolInfo[]): SearchIndex {
-  const entries = symbols.map((symbol, order) => ({ symbol, name: symbol.name.toLowerCase(), file: symbol.file.toLowerCase(), order }));
+  const entries = symbols.map((symbol, order) => ({ symbol, ...lowerName(symbol.name), file: symbol.file.toLowerCase(), order }));
   return { size: entries.length, entries };
 }
 
@@ -48,6 +77,11 @@ function range(start: number, length: number): number[] {
 }
 
 function classify(entry: Entry, query: string): { tier: MatchTier; positions: number[] } | null {
+  const match = classifyLowered(entry, query);
+  return match && { tier: match.tier, positions: toOriginal(match.positions, entry.origin) };
+}
+
+function classifyLowered(entry: Entry, query: string): { tier: MatchTier; positions: number[] } | null {
   const { name, file } = entry;
   if (name === query) return { tier: 'exact', positions: range(0, query.length) };
   if (name.startsWith(query)) return { tier: 'name-prefix', positions: range(0, query.length) };
