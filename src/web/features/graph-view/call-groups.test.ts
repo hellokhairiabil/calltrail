@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { Edge, SymbolInfo } from '../../../features/graph/index.js';
+import { groupCallers, groupEdges } from './call-groups.js';
+
+const sym = (name: string, file = 'a.js', line = 1): SymbolInfo => ({
+  id: `${file}#${name}`,
+  name,
+  kind: 'function',
+  file,
+  line,
+  endLine: line + 3,
+});
+const table = new Map([sym('main'), sym('helper', 'b.js'), sym('other', 'c.js', 9)].map((s) => [s.id, s]));
+const lookup = (id: string) => table.get(id);
+const edge = (over: Partial<Edge>): Edge => ({
+  from: 'a.js#main',
+  to: null,
+  callee: 'x',
+  kind: 'call',
+  resolution: 'unresolved',
+  file: 'a.js',
+  line: 1,
+  ...over,
+});
+
+describe('groupEdges', () => {
+  it('folds duplicate edges to the same target into one row with count and lines', () => {
+    const groups = groupEdges(
+      [
+        edge({ to: 'b.js#helper', resolution: 'resolved', line: 7 }),
+        edge({ to: 'b.js#helper', resolution: 'resolved', line: 3 }),
+        edge({ to: 'b.js#helper', resolution: 'resolved', line: 7 }),
+      ],
+      lookup,
+    );
+    expect(groups.resolved).toHaveLength(1);
+    expect(groups.resolved[0]).toMatchObject({ count: 3, lines: [3, 7], label: 'helper', byReference: false });
+  });
+
+  it('keeps rows in order of their first call and splits groups by resolution', () => {
+    const groups = groupEdges(
+      [
+        edge({ callee: 'JSON.parse', resolution: 'external', line: 5 }),
+        edge({ to: 'c.js#other', resolution: 'resolved', line: 2 }),
+        edge({ callee: 'dyn()', resolution: 'unresolved', line: 4 }),
+        edge({ to: 'b.js#helper', resolution: 'resolved', line: 1 }),
+      ],
+      lookup,
+    );
+    expect(groups.resolved.map((r) => r.label)).toEqual(['helper', 'other']);
+    expect(groups.unresolved.map((r) => r.label)).toEqual(['dyn()']);
+    expect(groups.external.map((r) => r.label)).toEqual(['JSON.parse']);
+    expect(groups.external[0]?.target).toBeNull();
+  });
+
+  it('marks a row as by reference only when every edge is a callback', () => {
+    const only = groupEdges([edge({ to: 'b.js#helper', resolution: 'resolved', kind: 'callback' })], lookup);
+    expect(only.resolved[0]?.byReference).toBe(true);
+    const mixed = groupEdges(
+      [
+        edge({ to: 'b.js#helper', resolution: 'resolved', kind: 'callback', line: 2 }),
+        edge({ to: 'b.js#helper', resolution: 'resolved', kind: 'call', line: 3 }),
+      ],
+      lookup,
+    );
+    expect(mixed.resolved[0]).toMatchObject({ byReference: false, kinds: ['call', 'callback'] });
+  });
+
+  it('does not merge unresolved callees that are written differently', () => {
+    const groups = groupEdges([edge({ callee: 'a()' }), edge({ callee: 'b()' }), edge({ callee: 'a()', line: 2 })], lookup);
+    expect(groups.unresolved.map((r) => [r.label, r.count])).toEqual([
+      ['a()', 2],
+      ['b()', 1],
+    ]);
+  });
+
+  it('shows a resolved edge to an unknown symbol as unresolved instead of dropping it', () => {
+    const groups = groupEdges([edge({ to: 'gone.js#x', resolution: 'resolved', callee: 'x' })], lookup);
+    expect(groups.resolved).toEqual([]);
+    expect(groups.unresolved[0]).toMatchObject({ label: 'x', target: null });
+  });
+});
+
+describe('groupCallers', () => {
+  it('folds edges per caller and sorts by file then line', () => {
+    const rows = groupCallers(
+      [
+        edge({ from: 'c.js#other', to: 'a.js#main', resolution: 'resolved', line: 12 }),
+        edge({ from: 'a.js#main', to: 'a.js#main', resolution: 'resolved', line: 2 }),
+        edge({ from: 'c.js#other', to: 'a.js#main', resolution: 'resolved', line: 10 }),
+        edge({ from: 'missing#x', to: 'a.js#main', resolution: 'resolved' }),
+      ],
+      lookup,
+    );
+    expect(rows.map((r) => [r.symbol.id, r.count, r.lines])).toEqual([
+      ['a.js#main', 1, [2]],
+      ['c.js#other', 2, [10, 12]],
+    ]);
+  });
+});
