@@ -11,6 +11,8 @@ export interface SymbolIndex {
   readonly byNameKey: Map<string, SymbolInfo>;
   /** Lookup by the node whose subtree belongs to the symbol. */
   readonly byBody: Map<Node, SymbolInfo>;
+  /** Ids of functions stored on a property that is assigned more than once in its file. */
+  readonly ambiguous: Set<string>;
   /** The pseudo-symbol that owns top-level statements of a file. Created on first use. */
   moduleSymbol(sf: SourceFile): SymbolInfo;
 }
@@ -24,6 +26,8 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
   const byNameKey = new Map<string, SymbolInfo>();
   const byBody = new Map<Node, SymbolInfo>();
   const modules = new Map<string, SymbolInfo>();
+  const assignedTo = new Map<string, string[]>();
+  const ambiguous = new Set<string>();
 
   const add = (
     sf: SourceFile,
@@ -35,8 +39,10 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
   ): SymbolInfo => {
     const file = relativePosix(root, sf.getFilePath());
     const line = rangeNode.getStartLineNumber();
-    let id = `${file}#${qualified}`;
-    if (byId.has(id)) id = `${id}@${line}`;
+    const base = `${file}#${qualified}`;
+    let id = base;
+    // The same name can repeat, even on one line, so keep asking until the id is free.
+    for (let n = 1; byId.has(id); n += 1) id = n === 1 ? `${base}@${line}` : `${base}@${line}#${n}`;
     const info: SymbolInfo = {
       id,
       name: qualified,
@@ -80,6 +86,10 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
           const statement = node.getParent();
           const range = Node.isExpressionStatement(statement) ? statement : node;
           const info = add(sf, Node.isArrowFunction(right) ? 'arrow' : 'function', left.getText(), left.getNameNode(), right, range);
+          const slot = `${info.file}#${info.name}`;
+          const same = [...(assignedTo.get(slot) ?? []), info.id];
+          assignedTo.set(slot, same);
+          if (same.length > 1) for (const sibling of same) ambiguous.add(sibling);
           // TypeScript points a call at the function's own name when it has one, at the property otherwise.
           const ownName = Node.isFunctionExpression(right) ? right.getNameNode() : undefined;
           if (ownName) byNameKey.set(nameKey(toPosix(sf.getFilePath()), ownName.getStart()), info);
@@ -117,5 +127,5 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
     return sym;
   };
 
-  return { symbols, byId, byNameKey, byBody, moduleSymbol };
+  return { symbols, byId, byNameKey, byBody, ambiguous, moduleSymbol };
 }
