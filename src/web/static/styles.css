@@ -494,12 +494,12 @@ button {
 }
 .line {
   display: grid;
-  grid-template-columns: calc(var(--digits, 3) * 1ch + var(--s-3) + var(--s-2)) minmax(0, 1fr);
+  grid-template-columns: calc(var(--digits, 3) * 1ch + var(--s-3) + var(--s-3)) minmax(0, 1fr);
   align-items: baseline;
   padding-inline-end: var(--s-4);
 }
 .no {
-  padding-inline: var(--s-3) var(--s-2);
+  padding-inline: var(--s-3) var(--s-3);
   font-variant-numeric: tabular-nums;
   text-align: end;
   color: var(--ink-3);
@@ -823,4 +823,8 @@ button.row:focus-visible {
   .row.is-static { border-inline-start-style: dashed; color: GrayText; }
   .kind { border-color: CanvasText; color: CanvasText; background: Canvas; }
   .brand::before { forced-color-adjust: none; }
+}
+
+@media (max-width: 40rem) {
+  .app-status { text-align: start; flex-basis: 100%; }
 }
