@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { analyze } from '../analyzer/index.js';
-import { fixture } from '../analyzer/test-helpers.js';
+import { fixture } from '../../test-support/fixture.js';
 import type { Graph, SymbolInfo } from '../graph/index.js';
 import { createSourceReader } from './index.js';
 
