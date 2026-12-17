@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { splitIntoLines, toLocalLines } from './lines.js';
+import { tokenize } from './tokenizer.js';
+import type { Token } from './tokenizer.js';
+
+const kinds = (source: string): [string, string][] =>
+  tokenize(source)
+    .filter((token) => token.type !== 'plain' || token.text.trim() !== '')
+    .map((token) => [token.type, token.text.trim()]);
+
+describe('tokenize', () => {
+  it('finds comments, strings, numbers and keywords', () => {
+    expect(kinds("const x = 'a\\'b' + 0x1F; // done")).toEqual([
+      ['keyword', 'const'],
+      ['plain', 'x ='],
+      ['string', "'a\\'b'"],
+      ['plain', '+'],
+      ['number', '0x1F'],
+      ['plain', ';'],
+      ['comment', '// done'],
+    ]);
+  });
+
+  it('keeps a block comment together across lines and survives an unterminated one', () => {
+    expect(kinds('a /* x\ny */ b')[1]).toEqual(['comment', '/* x\ny */']);
+    expect(kinds('a /* never closed')[1]).toEqual(['comment', '/* never closed']);
+  });
+
+  it('treats a template with nested expressions as one token', () => {
+    const tokens = tokenize('x = `a ${ f(`in ${y}`) + "}" } b`; z');
+    expect(tokens.find((t) => t.type === 'template')?.text).toBe('`a ${ f(`in ${y}`) + "}" } b`');
+    expect(tokens.at(-1)?.text).toBe('; z');
+  });
+
+  it('ends an unterminated string at the line break', () => {
+    expect(kinds("'abc\nnext")[0]).toEqual(['string', "'abc"]);
+  });
+
+  it('tells a regex from a division', () => {
+    expect(kinds('x = a / b / c').some(([type]) => type === 'regex')).toBe(false);
+    expect(kinds('return /ab[/]c/gi.test(s)')[1]).toEqual(['regex', '/ab[/]c/gi']);
+    expect(kinds('const r = /x+/;')[2]).toEqual(['regex', '/x+/']);
+    expect(kinds('f(1) / 2 / 3').some(([type]) => type === 'regex')).toBe(false);
+  });
+
+  it('does not take a lone slash at the end for a regex', () => {
+    expect(tokenize('x = /').map((t) => t.text).join('')).toBe('x = /');
+  });
+
+  it('reads numbers with separators, exponents, bigint and leading dots', () => {
+    expect(kinds('1_000 1e-3 .5 10n 0b101')).toEqual([
+      ['number', '1_000'],
+      ['number', '1e-3'],
+      ['number', '.5'],
+      ['number', '10n'],
+      ['number', '0b101'],
+    ]);
+  });
+
+  it('merges neighbouring plain text', () => {
+    expect(tokenize('a + b')).toEqual([{ type: 'plain', text: 'a + b' }]);
+  });
+});
+
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FRAGMENTS = [
+  '/*', '*/', '//', '/', '`', '${', '}', '{', "'", '"', '\\', '\n', '\r\n', ' ', 'const', 'return', 'x', '1', '.', '0x', '1e', '[', ']', '(', ')',
+  '😀', '\u0000', 'é', '$', '#', '=>', '/=', 'a.b()', 'n', ';',
+];
+
+describe('tokenize on random input', () => {
+  for (const seed of [1, 5, 11, 303, 8675309]) {
+    it(`never throws and always reproduces the input (seed ${seed})`, () => {
+      const random = rng(seed);
+      for (let round = 0; round < 400; round += 1) {
+        const pieces = 1 + Math.floor(random() * 30);
+        let source = '';
+        for (let i = 0; i < pieces; i += 1) source += FRAGMENTS[Math.floor(random() * FRAGMENTS.length)];
+        const where = `seed ${seed} round ${round} source ${JSON.stringify(source)}`;
+        let tokens: Token[] = [];
+        expect(() => {
+          tokens = tokenize(source);
+        }, where).not.toThrow();
+        expect(tokens.map((t) => t.text).join(''), where).toBe(source);
+        for (const token of tokens) expect(token.text, where).not.toBe('');
+        const lines = splitIntoLines(tokens);
+        expect(lines.length, where).toBe(source.split('\n').length);
+        expect(lines.map((line) => line.map((t) => t.text).join('')).join('\n'), where).toBe(source);
+      }
+    });
+  }
+});
+
+describe('splitIntoLines', () => {
+  it('continues multi-line tokens on the next line and keeps empty lines', () => {
+    const lines = splitIntoLines(tokenize('a\n/* x\n\ny */ b'));
+    expect(lines).toHaveLength(4);
+    expect(lines[1]).toEqual([{ type: 'comment', text: '/* x' }]);
+    expect(lines[2]).toEqual([]);
+    expect(lines[3]?.[0]).toEqual({ type: 'comment', text: 'y */' });
+  });
+});
+
+describe('toLocalLines', () => {
+  it('maps absolute lines into the symbol and drops the rest', () => {
+    expect(toLocalLines([9, 10, 12, 14], 10, 3)).toEqual([1, 3]);
+  });
+});
