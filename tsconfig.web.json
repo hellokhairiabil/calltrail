@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist/web-js",
+    "sourceMap": false,
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["src/web", "src/features/graph"],
+  "exclude": ["src/**/*.test.ts", "src/**/__fixtures__"]
+}
