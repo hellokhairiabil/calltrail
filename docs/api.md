@@ -1,0 +1,29 @@
+# Calltrail HTTP contract
+
+This is the contract between the server feature and the web app. Both sides are built against it, so change it first and the code second.
+
+## Running
+
+`calltrail serve <dir> [--port 4173] [--host 127.0.0.1]` analyses `<dir>`, starts the server and prints the URL. The server binds to the loopback interface by default.
+
+## Endpoints
+
+All payload types live in `src/features/graph`.
+
+`GET /api/graph` returns a `Graph` as JSON. The graph is computed once at start-up.
+
+`GET /api/source?id=<symbolId>` returns a `SourceResponse`. The client sends only a symbol id taken from the graph, never a file path. The server looks the symbol up, reads the file named by the graph, and returns the lines from `symbol.line` to `symbol.endLine` joined with a newline. An unknown id answers 404, a missing `id` answers 400, and both carry an `ErrorResponse`.
+
+Every other path under `/api/` answers 404 with an `ErrorResponse`. Only `GET` and `HEAD` are accepted, anything else answers 405.
+
+## Static app
+
+The server takes a `webRoot` directory. `GET /` serves `<webRoot>/index.html`, and any other path outside `/api/` serves the file at that path under `webRoot`, or answers 404. Paths that would leave `webRoot` answer 404. After `npm run build`, `dist/public/index.html` is the entry point and everything it references lives under `dist/public`.
+
+## Safety rules for the server
+
+The server rejects any request whose `Host` header is not `localhost`, `127.0.0.1` or `[::1]` with the configured port, which blocks DNS rebinding. It never reads a path that is not listed in the graph, and it never follows a symlink out of the analysed root. It sets `Cache-Control: no-store` on `/api/*` responses.
+
+## URL state in the web app
+
+The open trail is stored in the URL hash as symbol ids separated by commas, each encoded with `encodeURIComponent`, so a reload or a shared link restores the same panels.
