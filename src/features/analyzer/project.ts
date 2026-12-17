@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { Project, ts } from 'ts-morph';
 import type { SourceFile } from 'ts-morph';
@@ -40,6 +41,15 @@ const TEST_EXCLUDE = [
 const defaultExclude = (includeTests: boolean | undefined): string[] =>
   includeTests ? DEFAULT_EXCLUDE : [...DEFAULT_EXCLUDE, ...TEST_EXCLUDE];
 
+/** A symlink inside the folder may point anywhere, so judge a file by where it really is. */
+function staysInside(file: string, realRoot: string): boolean {
+  try {
+    return toPosix(realpathSync(file)).startsWith(`${realRoot}/`);
+  } catch {
+    return false;
+  }
+}
+
 export function loadProject(rootDir: string, options: LoadOptions = {}): LoadedProject {
   const root = toPosix(path.resolve(rootDir));
 
@@ -61,9 +71,10 @@ export function loadProject(rootDir: string, options: LoadOptions = {}): LoadedP
     ...(options.exclude ?? defaultExclude(options.includeTests)).map((glob) => `!${root}/${glob}`),
   ]);
 
+  const realRoot = toPosix(realpathSync(root));
   const files = project
     .getSourceFiles()
-    .filter((sf) => !sf.isDeclarationFile() && toPosix(sf.getFilePath()).startsWith(`${root}/`))
+    .filter((sf) => !sf.isDeclarationFile() && toPosix(sf.getFilePath()).startsWith(`${root}/`) && staysInside(sf.getFilePath(), realRoot))
     .sort((a, b) => a.getFilePath().localeCompare(b.getFilePath()));
 
   return { root, files };
