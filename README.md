@@ -55,7 +55,8 @@ A project written without type information resolves fewer method calls than a ty
 
 The analysis is approximate. Things it does not follow yet:
 
-- methods defined inside object literals, `exports.foo = function () {}`, class property arrows, getters and setters
+- methods defined inside object literals, class property arrows, getters and setters
+- `this.method()` inside plain functions, and methods called on request, response or other parameters whose type the code never states (so most of an Express-style app stays "could not resolve")
 - `super()` calls
 - functions passed by reference through anything other than a plain name or `obj.name`
 - dynamic dispatch of any kind, `eval`, and `require` with a computed path
