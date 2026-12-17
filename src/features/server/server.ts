@@ -29,6 +29,11 @@ const CLOSE_GRACE_MS = 500;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+function isApiRequest(req: IncomingMessage): boolean {
+  const target = parseTarget(req.url);
+  return target !== null && isApiPath(target.rawPath);
+}
+
 function createHandler(options: ServerOptions, getPort: () => number) {
   const api: ApiDeps = {
     graph: publicGraph(options.graph),
@@ -36,8 +41,8 @@ function createHandler(options: ServerOptions, getPort: () => number) {
   };
 
   async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!isAllowedHost(req.headers.host, getPort())) {
-      return sendJson(req, res, 403, { error: 'Host not allowed.' });
+    if (!isAllowedHost(req.headers.host, getPort(), options.host)) {
+      return sendJson(req, res, 403, { error: 'Host not allowed.' }, isApiRequest(req) ? NO_STORE : {});
     }
     const target = parseTarget(req.url);
     if (target === null) return sendJson(req, res, 400, { error: 'Malformed request target.' });
@@ -58,7 +63,7 @@ function createHandler(options: ServerOptions, getPort: () => number) {
   return (req: IncomingMessage, res: ServerResponse): void => {
     route(req, res).catch(() => {
       if (res.headersSent) res.destroy();
-      else sendJson(req, res, 500, { error: 'Internal server error.' });
+      else sendJson(req, res, 500, { error: 'Internal server error.' }, isApiRequest(req) ? NO_STORE : {});
     });
   };
 }

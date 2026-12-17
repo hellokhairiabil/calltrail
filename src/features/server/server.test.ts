@@ -149,6 +149,43 @@ describe('server', () => {
     }
   });
 
+  it('sends no-store on a Host-rejected /api response', async () => {
+    const res = await raw(server.url, '/api/graph', { host: 'evil.example' });
+    expect(res.status).toBe(403);
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('sends no-store on the 500 handler for /api', async () => {
+    const broken = await startServer({
+      graph: { ...graph, extra: BigInt(1) } as unknown as Graph,
+      webRoot,
+      port: 0,
+      host: '127.0.0.1',
+    });
+    try {
+      const res = await raw(broken.url, '/api/graph');
+      expect(res.status).toBe(500);
+      expect(res.headers['cache-control']).toBe('no-store');
+    } finally {
+      await broken.close();
+    }
+  });
+
+  it('accepts its own Host when bound to a non-default loopback address', async () => {
+    const other = await startServer({ graph, webRoot, port: 0, host: '127.0.0.2' });
+    try {
+      const port = new URL(other.url).port;
+      expect(other.url).toBe(`http://127.0.0.2:${port}`);
+      expect((await raw(other.url, '/api/graph', { host: `127.0.0.2:${port}` })).status).toBe(200);
+      expect((await raw(other.url, '/api/graph', { host: `evil.com:${port}` })).status).toBe(403);
+      expect((await raw(other.url, '/api/graph', { host: '127.0.0.2' })).status).toBe(403);
+      expect((await raw(other.url, '/api/graph', { host: `127.0.0.2.:${port}` })).status).toBe(403);
+      expect((await raw(other.url, '/api/graph', { host: `127.0.0.2:${port},evil.com` })).status).toBe(403);
+    } finally {
+      await other.close();
+    }
+  });
+
   it('serves index.html at /', async () => {
     const res = await fetch(`${server.url}/`);
     expect(res.status).toBe(200);
