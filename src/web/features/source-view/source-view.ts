@@ -1,5 +1,6 @@
 import { clear, h } from '../../shared/dom.js';
 import { splitIntoLines } from './lines.js';
+import { changedLines } from './marks.js';
 import { tokenize } from './tokenizer.js';
 import type { Token } from './tokenizer.js';
 
@@ -44,8 +45,11 @@ export function createSourceView(startLine: number, lineCount: number, label: st
   const element = h('div', { class: 'src', attrs: { role: 'group', tabindex: '0', 'aria-label': label } });
   let rows: HTMLElement[] = [];
   let codeCells: HTMLElement[] = [];
-  let callLines: readonly number[] = [];
-  let activeLines: readonly number[] = [];
+  let callLines: ReadonlySet<number> = new Set();
+  let activeLines: ReadonlySet<number> = new Set();
+  /** The marks currently painted on `rows`; a fresh build starts with none. */
+  let shownCall: ReadonlySet<number> = new Set();
+  let shownActive: ReadonlySet<number> = new Set();
   let count = Math.max(lineCount, 1);
 
   function build(total: number, placeholder: boolean): void {
@@ -56,6 +60,8 @@ export function createSourceView(startLine: number, lineCount: number, label: st
     element.classList.toggle('is-placeholder', placeholder);
     rows = [];
     codeCells = [];
+    shownCall = new Set();
+    shownActive = new Set();
     const fragment = document.createDocumentFragment();
     for (let index = 0; index < total; index += 1) {
       const code = h('span', { class: 'code' });
@@ -70,11 +76,10 @@ export function createSourceView(startLine: number, lineCount: number, label: st
   }
 
   function applyMarks(): void {
-    rows.forEach((row, index) => {
-      const line = index + 1;
-      row.classList.toggle('is-call', callLines.includes(line));
-      row.classList.toggle('is-active', activeLines.includes(line));
-    });
+    for (const line of changedLines(shownCall, callLines)) rows[line - 1]?.classList.toggle('is-call', callLines.has(line));
+    for (const line of changedLines(shownActive, activeLines)) rows[line - 1]?.classList.toggle('is-active', activeLines.has(line));
+    shownCall = callLines;
+    shownActive = activeLines;
   }
 
   build(count, true);
@@ -98,15 +103,17 @@ export function createSourceView(startLine: number, lineCount: number, label: st
       clear(element);
       rows = [];
       codeCells = [];
+      shownCall = new Set();
+      shownActive = new Set();
       element.classList.remove('is-placeholder');
       element.append(h('div', { class: 'src-message' }, [content]));
     },
     setCallLines(lines) {
-      callLines = lines;
+      callLines = new Set(lines);
       applyMarks();
     },
     setActiveLines(lines) {
-      activeLines = lines;
+      activeLines = new Set(lines);
       applyMarks();
     },
     reveal(line) {
