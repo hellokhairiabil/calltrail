@@ -21,6 +21,7 @@ export interface ScanOptions {
   dir: string;
   include: string[];
   exclude: string[];
+  includeTests: boolean;
 }
 
 export type Command =

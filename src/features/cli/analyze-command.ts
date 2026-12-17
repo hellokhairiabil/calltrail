@@ -15,6 +15,7 @@ export function analyzeDirectory(scan: ScanOptions): Graph {
   return analyze(scan.dir, {
     include: scan.include.length > 0 ? scan.include : undefined,
     exclude: scan.exclude.length > 0 ? scan.exclude : undefined,
+    includeTests: scan.includeTests,
   });
 }
 

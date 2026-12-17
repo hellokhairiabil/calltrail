@@ -7,6 +7,7 @@ const DEFAULT_HOST = '127.0.0.1';
 const SCAN_OPTIONS = {
   include: { type: 'string', multiple: true },
   exclude: { type: 'string', multiple: true },
+  'include-tests': { type: 'boolean' },
 } as const;
 
 const usageError = (message: string): Command => ({ kind: 'usage-error', message });
@@ -33,6 +34,7 @@ function parseAnalyze(args: string[]): Command {
     output: values.output,
     include: values.include ?? [],
     exclude: values.exclude ?? [],
+    includeTests: values['include-tests'] ?? false,
   };
 }
 
@@ -62,6 +64,7 @@ function parseServe(args: string[]): Command {
     webRoot: values['web-root'],
     include: values.include ?? [],
     exclude: values.exclude ?? [],
+    includeTests: values['include-tests'] ?? false,
   };
 }
 

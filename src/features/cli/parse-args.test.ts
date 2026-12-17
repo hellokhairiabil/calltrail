@@ -9,7 +9,13 @@ describe('parseCommand', () => {
       output: 'g.json',
       include: ['a/**', 'b/**'],
       exclude: ['c'],
+      includeTests: false,
     });
+  });
+
+  it('parses --include-tests for analyze and serve', () => {
+    expect(parseCommand(['analyze', 'src', '--include-tests'])).toMatchObject({ kind: 'analyze', includeTests: true });
+    expect(parseCommand(['serve', 'src', '--include-tests'])).toMatchObject({ kind: 'serve', includeTests: true });
   });
 
   it('parses serve with its defaults', () => {
@@ -21,6 +27,7 @@ describe('parseCommand', () => {
       webRoot: undefined,
       include: [],
       exclude: [],
+      includeTests: false,
     });
   });
 
