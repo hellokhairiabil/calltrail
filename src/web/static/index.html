@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>calltrail</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app/main.js"></script>
+  </head>
+  <body>
+    <header class="app-bar">
+      <span class="brand" translate="no">calltrail</span>
+      <div id="search" class="app-search"></div>
+      <div id="filters" class="app-filters"></div>
+      <p id="status" class="app-status" aria-live="polite"></p>
+    </header>
+    <main id="trail" class="trail" aria-label="Call trail"></main>
+    <noscript>
+      <p class="noscript">calltrail needs JavaScript to read a call graph. Turn it on for this page and reload.</p>
+    </noscript>
+  </body>
+</html>
