@@ -4,6 +4,8 @@ Read JavaScript by following the calls. Pick a function and its source opens in 
 
 calltrail analyses a folder with the TypeScript compiler's own name resolution, serves the result on your machine, and shows it in the browser. Nothing leaves your computer.
 
+![Three panels following app.handle, app.enabled and app.set in Express](docs/screenshot.png)
+
 ## Run it
 
 ```sh
