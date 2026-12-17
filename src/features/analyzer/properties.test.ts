@@ -39,7 +39,15 @@ function generate(seed: number): { source: string; expected: Expected[] } {
   const count = 2 + int(6);
   const name = (i: number): string => `f${i}`;
   const expected: Expected[] = [];
-  const lines: string[] = ['function pick(x) {', '  return x ? f0 : f1;', '}', ''];
+  const lines: string[] = [
+    'class A { run() {} }',
+    'class B { run() {} }',
+    'const app = {};',
+    'function pick(x) {',
+    '  return x ? f0 : f1;',
+    '}',
+    '',
+  ];
 
   for (let i = 0; i < count; i++) {
     const from = `p.js#${name(i)}`;
@@ -50,7 +58,7 @@ function generate(seed: number): { source: string; expected: Expected[] } {
     };
     for (let s = 0, n = int(6); s < n; s++) {
       const j = int(count);
-      switch (int(6)) {
+      switch (int(11)) {
         case 0: // A named function: always resolved.
           add(`${name(j)}(a);`, { callee: name(j), kind: 'call', resolution: 'resolved', to: `p.js#${name(j)}` });
           break;
@@ -70,11 +78,46 @@ function generate(seed: number): { source: string; expected: Expected[] } {
         case 4: // A built-in: outside the project.
           add('Math.max(1, 2);', { callee: 'Math.max', kind: 'call', resolution: 'external', to: null });
           break;
-        default: // A function passed by reference.
+        case 5: // A function passed by reference.
           add(
             `[1].map(${name(j)});`,
             { callee: '[1].map', kind: 'call', resolution: 'external', to: null },
             { callee: name(j), kind: 'callback', resolution: 'resolved', to: `p.js#${name(j)}` },
+          );
+          break;
+        case 6: // A receiver that is one of two classes: either `run` may be the one that runs.
+          add(
+            `const u${s} = a ? new A() : new B(); u${s}.run();`,
+            { callee: 'A', kind: 'call', resolution: 'resolved', to: 'p.js#A' },
+            { callee: 'B', kind: 'call', resolution: 'resolved', to: 'p.js#B' },
+            { callee: `u${s}.run`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
+        case 7: // A receiver that is exactly one class.
+          add(
+            `const s${s} = new A(); s${s}.run();`,
+            { callee: 'A', kind: 'call', resolution: 'resolved', to: 'p.js#A' },
+            { callee: `s${s}.run`, kind: 'call', resolution: 'resolved', to: 'p.js#A.run' },
+          );
+          break;
+        case 8: // A receiver that is reassigned to another class.
+          add(
+            `let q${s} = new A(); q${s} = new B(); q${s}.run();`,
+            { callee: 'A', kind: 'call', resolution: 'resolved', to: 'p.js#A' },
+            { callee: 'B', kind: 'call', resolution: 'resolved', to: 'p.js#B' },
+            { callee: `q${s}.run`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
+        case 9: // A variable that starts as a function and is later pointed elsewhere.
+          add(
+            `let r${s} = function () {}; if (a) r${s} = ${name(j)}; r${s}();`,
+            { callee: `r${s}`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
+        default: // A property assigned twice: which assignment runs depends on the path taken.
+          add(
+            `app.m${s} = function () {}; app.m${s} = () => {}; app.m${s}();`,
+            { callee: `app.m${s}`, kind: 'call', resolution: 'unresolved', to: null },
           );
       }
     }
