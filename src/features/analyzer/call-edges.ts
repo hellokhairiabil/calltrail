@@ -1,39 +1,18 @@
 import { Node, SyntaxKind } from 'ts-morph';
-import type { Identifier, SourceFile } from 'ts-morph';
+import type { SourceFile } from 'ts-morph';
 import type { Edge, EdgeKind, SymbolInfo } from '../graph/index.js';
 import { relativePosix } from './paths.js';
 import type { Resolver } from './call-resolution.js';
 import type { SymbolIndex } from './symbol-index.js';
+import { isDynamicImport, loadedModule } from './syntax.js';
 
 const MAX_CALLEE_TEXT = 80;
 
 const truncate = (s: string): string =>
   s.length > MAX_CALLEE_TEXT ? `${s.slice(0, MAX_CALLEE_TEXT - 1)}…` : s;
 
-/** The name being called: `f` in `f()`, `m` in `a.b.m()`. Undefined for computed callees. */
-const calleeName = (expr: Node): Identifier | undefined => {
-  if (Node.isIdentifier(expr)) return expr;
-  if (Node.isPropertyAccessExpression(expr)) {
-    const name = expr.getNameNode();
-    return Node.isIdentifier(name) ? name : undefined;
-  }
-  if (Node.isParenthesizedExpression(expr)) return calleeName(expr.getExpression());
-  return undefined;
-};
-
 /** `require('x')` and `import('x')` load modules, they are not calls worth tracing. */
-const isModuleLoad = (node: Node): boolean => {
-  if (!Node.isCallExpression(node)) return false;
-  const expr = node.getExpression();
-  if (expr.getKind() === SyntaxKind.ImportKeyword) return true;
-  const args = node.getArguments();
-  return (
-    Node.isIdentifier(expr) &&
-    expr.getText() === 'require' &&
-    args.length === 1 &&
-    Node.isStringLiteral(args[0]!)
-  );
-};
+const isModuleLoad = (node: Node): boolean => Node.isCallExpression(node) && (isDynamicImport(node) || loadedModule(node) !== undefined);
 
 /** Walks every file and records one edge per call site, plus callbacks passed by reference. */
 export function collectEdges(
@@ -56,45 +35,24 @@ export function collectEdges(
     const kind: EdgeKind = Node.isNewExpression(node) ? 'new' : 'call';
     const callee = truncate(expr.getText());
 
-    const name = calleeName(expr);
-    const resolved = name ? resolver.resolve(name) : { symbols: [], external: false };
-
-    if (resolved.symbols.length > 0) {
-      for (const target of resolved.symbols) {
-        edges.push({ from: from.id, to: target.id, callee, kind, resolution: 'resolved', file, line });
-      }
-    } else {
-      edges.push({
-        from: from.id,
-        to: null,
-        callee,
-        kind,
-        resolution: resolved.external ? 'external' : 'unresolved',
-        file,
-        line,
-      });
-    }
+    const target = resolver.resolve(expr, kind);
+    const to = target.resolution === 'resolved' ? target.symbol.id : null;
+    edges.push({ from: from.id, to, callee, kind, resolution: target.resolution, file, line });
 
     // Functions passed by reference (`list.map(normalize)`) are calls in spirit.
     for (const arg of node.getArguments()) {
-      const argName = Node.isIdentifier(arg)
-        ? arg
-        : Node.isPropertyAccessExpression(arg)
-          ? arg.getNameNode()
-          : undefined;
-      if (!argName || !Node.isIdentifier(argName)) continue;
-      for (const target of resolver.resolve(argName).symbols) {
-        if (target.kind === 'class' || target.kind === 'module') continue;
-        edges.push({
-          from: from.id,
-          to: target.id,
-          callee: truncate(arg.getText()),
-          kind: 'callback',
-          resolution: 'resolved',
-          file,
-          line: arg.getStartLineNumber(),
-        });
-      }
+      if (!Node.isIdentifier(arg) && !Node.isPropertyAccessExpression(arg)) continue;
+      const passed = resolver.resolve(arg, 'callback');
+      if (passed.resolution !== 'resolved' || passed.symbol.kind === 'class' || passed.symbol.kind === 'module') continue;
+      edges.push({
+        from: from.id,
+        to: passed.symbol.id,
+        callee: truncate(arg.getText()),
+        kind: 'callback',
+        resolution: 'resolved',
+        file,
+        line: arg.getStartLineNumber(),
+      });
     }
   };
 

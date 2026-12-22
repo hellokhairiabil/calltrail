@@ -11,7 +11,7 @@ export type AnalyzeOptions = LoadOptions;
 export function analyze(rootDir: string, options: AnalyzeOptions = {}): Graph {
   const { root, files } = loadProject(rootDir, options);
   const index = indexSymbols(files, root);
-  const edges = collectEdges(files, index, createResolver(index, root), root);
+  const edges = collectEdges(files, index, createResolver(files, index, root), root);
 
   // Stable output so the graph can be diffed and snapshot-tested.
   const symbols = [...index.symbols].sort(
