@@ -1,7 +1,7 @@
 {
   "name": "calltrail",
   "version": "0.1.0",
-  "description": "Trace JavaScript call paths in stacked panels",
+  "description": "Read JavaScript, TypeScript and React by following the calls, in stacked panels",
   "scripts": {
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json && node scripts/build-web.mjs",
