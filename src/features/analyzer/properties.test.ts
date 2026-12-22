@@ -39,6 +39,8 @@ function generate(seed: number): { source: string; expected: Expected[] } {
   const count = 2 + int(6);
   const name = (i: number): string => `f${i}`;
   const expected: Expected[] = [];
+  /** A function that is not called here, only given to something that may call it. */
+  const handed = (fn: string): Omit<Expected, 'from'> => ({ callee: fn, kind: 'callback', resolution: 'resolved', to: `p.js#${fn}` });
   const lines: string[] = [
     'class A { run() {} }',
     'class B { run() {} }',
@@ -86,7 +88,7 @@ function generate(seed: number): { source: string; expected: Expected[] } {
           add(
             `[1].map(${name(j)});`,
             { callee: '[1].map', kind: 'call', resolution: 'external', to: null },
-            { callee: name(j), kind: 'callback', resolution: 'resolved', to: `p.js#${name(j)}` },
+            handed(name(j)),
           );
           break;
         case 6: // A receiver that is one of two classes: either `run` may be the one that runs.
@@ -121,18 +123,23 @@ function generate(seed: number): { source: string; expected: Expected[] } {
         case 10: // An object whose property is one of two functions.
           add(
             `const o${s} = { m: a ? f0 : f1 }; o${s}.m();`,
+            handed('f0'),
+            handed('f1'),
             { callee: `o${s}.m`, kind: 'call', resolution: 'unresolved', to: null },
           );
           break;
         case 11: // The same choice, hidden behind destructuring.
           add(
             `const { m: d${s} } = a ? { m: f0 } : { m: f1 }; d${s}();`,
+            handed('f0'),
+            handed('f1'),
             { callee: `d${s}`, kind: 'call', resolution: 'unresolved', to: null },
           );
           break;
         case 12: // An object whose property is exactly one function.
           add(
             `const v${s} = { m: ${name(j)} }; const { m: w${s} } = v${s}; v${s}.m(); w${s}();`,
+            handed(name(j)),
             { callee: `v${s}.m`, kind: 'call', resolution: 'resolved', to: `p.js#${name(j)}` },
             { callee: `w${s}`, kind: 'call', resolution: 'resolved', to: `p.js#${name(j)}` },
           );
@@ -140,6 +147,7 @@ function generate(seed: number): { source: string; expected: Expected[] } {
         case 13: // The same object, but the property is written again.
           add(
             `const z${s} = { m: ${name(j)} }; if (a) z${s}.m = f0; z${s}.m();`,
+            handed(name(j)),
             { callee: `z${s}.m`, kind: 'call', resolution: 'unresolved', to: null },
           );
           break;

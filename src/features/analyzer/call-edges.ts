@@ -3,8 +3,9 @@ import type { CallExpression, JsxOpeningElement, JsxSelfClosingElement, NewExpre
 import type { Edge, EdgeKind, SymbolInfo } from '../graph/index.js';
 import { relativePosix } from './paths.js';
 import type { Resolver } from './call-resolution.js';
+import { isHandedOver } from './references.js';
 import type { SymbolIndex } from './symbol-index.js';
-import { isDynamicImport, isFunctionLiteral, loadedModule, unwrap, wrapperOf } from './syntax.js';
+import { isDynamicImport, isFunctionLiteral, loadedModule, unwrap } from './syntax.js';
 
 const MAX_CALLEE_TEXT = 80;
 
@@ -23,13 +24,6 @@ const isRunInPlace = (callee: Node): boolean => {
 
 /** `<div>`, `<my-icon>` and `<svg:rect>` are elements of the page, not components with code to read. */
 const isElement = (tag: Node): boolean => Node.isJsxNamespacedName(tag) || (Node.isIdentifier(tag) && /^[a-z]|-/.test(tag.getText()));
-
-/** True for a name whose value is given to other code: `list.map(normalize)`, `onClick={save}`. */
-const isHandedOver = (name: Node): boolean => {
-  const parent = wrapperOf(name);
-  if (Node.isCallExpression(parent) || Node.isNewExpression(parent)) return parent.getArguments().some((argument) => unwrap(argument) === name);
-  return Node.isJsxExpression(parent);
-};
 
 /** Walks every file and records one edge per call, per component used as JSX and per function passed by reference. */
 export function collectEdges(files: SourceFile[], index: SymbolIndex, resolver: Resolver, root: string): Edge[] {

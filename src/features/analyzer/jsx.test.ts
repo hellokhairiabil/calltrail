@@ -50,6 +50,8 @@ describe('a component used as JSX', () => {
 
   it('is not guessed when a prop or a condition decides it', () => {
     expect(page('const A = () => null;\nconst B = () => null;\nfunction Page({ icon: Icon, big }: { icon: () => null; big: boolean }) { const Tag = big ? A : B; return <><Icon /><Tag /></>; }')).toEqual([
+      'callback A -> a.tsx#A',
+      'callback B -> a.tsx#B',
       'render Icon -> unresolved',
       'render Tag -> unresolved',
     ]);
