@@ -1,7 +1,7 @@
 import type { SymbolInfo } from '../../../features/graph/index.js';
 import { clear, h } from '../../shared/dom.js';
 import type { CallGroups, CallRow, CallerRow } from '../graph-view/index.js';
-import { countLabel, kindBadge, kindName, linesLabel } from './format.js';
+import { kindBadge, kindName, linesLabel, usesLabel } from './format.js';
 
 export interface ListHandlers {
   openCallee(id: string): void;
@@ -67,6 +67,7 @@ export function createCallLists(handlers: ListHandlers): CallLists {
   function resolvedItem(row: CallRow, index: number): HTMLLIElement {
     const target = row.target as SymbolInfo;
     const where = `${target.file}:${target.line}`;
+    const uses = usesLabel(row.count, row.kinds);
     const button = h(
       'button',
       {
@@ -75,13 +76,13 @@ export function createCallLists(handlers: ListHandlers): CallLists {
           type: 'button',
           tabindex: '-1',
           'data-callee-row': '',
-          'aria-label': `Open ${row.label}, ${kindName(target.kind)} at ${where}, ${countLabel(row.count, row.byReference ? 'reference' : 'call')}${row.byReference ? ', passed by reference' : ''}`,
+          'aria-label': `Open ${row.label}, ${kindName(target.kind)} at ${where}, ${uses}${row.byReference ? ', passed by reference' : ''}`,
         },
       },
       [
         badge(target.kind),
         h('span', { class: 'row-name' }, [h('span', { class: 'name', text: row.label }), row.byReference ? h('span', { class: 'tag', text: 'by reference' }) : null]),
-        h('span', { class: 'row-count', text: countLabel(row.count, row.byReference ? 'reference' : 'call') }),
+        h('span', { class: 'row-count', text: uses }),
         sub(where, linesLabel(row.lines)),
       ],
     );
@@ -102,7 +103,7 @@ export function createCallLists(handlers: ListHandlers): CallLists {
   function staticItem(row: CallRow): HTMLLIElement {
     const li = h('li', { class: 'row is-static', attrs: { title: `${row.label} — ${linesLabel(row.lines)}` } }, [
       h('span', { class: 'row-name' }, [h('code', { class: 'name', text: row.label }), row.byReference ? h('span', { class: 'tag', text: 'by reference' }) : null]),
-      h('span', { class: 'row-count', text: countLabel(row.count, row.byReference ? 'reference' : 'call') }),
+      h('span', { class: 'row-count', text: usesLabel(row.count, row.kinds) }),
       sub('', linesLabel(row.lines)),
     ]);
     li.addEventListener('pointerenter', () => handlers.hover(row.lines));
@@ -146,13 +147,14 @@ export function createCallLists(handlers: ListHandlers): CallLists {
 
       const callerItems = callerRows.map((row) => {
         const where = `${row.symbol.file}:${row.symbol.line}`;
+        const uses = usesLabel(row.count, row.kinds);
         const button = h(
           'button',
-          { class: 'row', attrs: { type: 'button', 'aria-label': `Walk up to ${row.symbol.name}, ${kindName(row.symbol.kind)} at ${where}, ${countLabel(row.count, 'call')}` } },
+          { class: 'row', attrs: { type: 'button', 'aria-label': `Walk up to ${row.symbol.name}, ${kindName(row.symbol.kind)} at ${where}, ${uses}` } },
           [
             badge(row.symbol.kind),
             h('span', { class: 'row-name' }, [h('span', { class: 'name', text: row.symbol.name })]),
-            h('span', { class: 'row-count', text: countLabel(row.count, 'call') }),
+            h('span', { class: 'row-count', text: uses }),
             sub(where, linesLabel(row.lines)),
           ],
         );

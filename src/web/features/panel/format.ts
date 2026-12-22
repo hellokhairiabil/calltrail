@@ -1,10 +1,23 @@
-import type { SymbolKind } from '../../../features/graph/index.js';
+import type { EdgeKind, SymbolKind } from '../../../features/graph/index.js';
 
 const plural = new Intl.PluralRules('en');
 
 /** "1 call", "3 calls". */
 export function countLabel(count: number, noun: string): string {
   return `${count} ${plural.select(count) === 'one' ? noun : `${noun}s`}`;
+}
+
+const USE_NOUN: Record<EdgeKind, string> = {
+  call: 'call',
+  new: 'call',
+  render: 'render',
+  callback: 'reference',
+};
+
+/** "3 calls", "2 renders", "1 reference", and "4 uses" for a mix, because no closer word fits all of them. */
+export function usesLabel(count: number, kinds: readonly EdgeKind[]): string {
+  const [first = 'use', ...others] = kinds.map((kind) => USE_NOUN[kind]);
+  return countLabel(count, others.every((noun) => noun === first) ? first : 'use');
 }
 
 /** "line 4", "lines 4, 9", "lines 4, 9, 12 and 2 more". */
