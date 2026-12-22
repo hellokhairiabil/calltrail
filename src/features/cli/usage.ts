@@ -7,7 +7,9 @@ Commands:
       Analyse <dir> and serve the browser app on a local server.
 
 Options:
+  --include glob   Files to read, relative to <dir>. Default: every .js .jsx .mjs .cjs .ts .tsx .mts .cts.
+  --exclude glob   Files to skip. Replaces the defaults (node_modules, dist, build, coverage, *.min.js and test files).
   --include-tests  Keep test files (test/, tests/, __tests__/, *.test.*, *.spec.*), skipped by default.
-  -h, --help     Show this help.
-  --version      Show the version.
+  -h, --help       Show this help.
+  --version        Show the version.
 `;
