@@ -113,7 +113,7 @@ npm test            # unit, property and end-to-end tests
 npm run typecheck   # both TypeScript configs
 ```
 
-Several suites are generative with a seeded random generator, and a failure prints its seed so it can be replayed. The analyzer is tested against programs generated with known call structure, so a call that should stay unresolved can never quietly start resolving to a guess.
+Several suites are generative with a seeded random generator, and a failure prints its seed so it can be replayed. The analyzer is tested against programs generated with known call structure, so a call that should stay unresolved does not quietly turn into a guess.
 
 ## License
 
