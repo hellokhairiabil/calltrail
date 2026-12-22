@@ -121,3 +121,15 @@ describe('private methods', () => {
     expect(outcomes(graph, 'a.ts#K.go')).toEqual(['this.#load -> a.ts#K.#load']);
   });
 });
+
+describe('a type that shares its name with a function', () => {
+  it('does not hide the function', () => {
+    const graph = analyzeFiles({
+      'types.ts': 'export interface User { id: string }',
+      'user.tsx': "import type { User } from './types';\nexport function User(p: { user: User }) { return null; }\nexport function Page() { return <User user={{ id: '1' }} />; }",
+      'use.tsx': "import { User } from './user';\nexport function Other() { return <User user={{ id: '1' }} />; }",
+    });
+    expect(outcomes(graph, 'user.tsx#Page')).toEqual(['User -> user.tsx#User']);
+    expect(outcomes(graph, 'use.tsx#Other')).toEqual(['User -> user.tsx#User']);
+  });
+});
