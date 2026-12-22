@@ -42,7 +42,8 @@ node dist/bin.js --help
 
 ## Using it
 
-- Press `/` to search for a function, class or method. Results are ranked by name, then by path.
+- Press `/` to search for a function, component, class or method. Results are ranked by name, then by path.
+- Functions go by the name the code uses for them: `api.users.load` for one in a top-level object, `Row` for `const Row = memo(() => …)`, and `default` for a default export without a name.
 - Click a call, or move with the arrow keys and press `Enter` or `→`, to open it as the next panel. Panels to its right are replaced.
 - **Used by** lists who calls, renders or hands over the current function. Picking one walks the trail up a step.
 - `←` or `Backspace` closes the last panel. `Esc` leaves the search box.
