@@ -114,3 +114,25 @@ export function user() { z.string(); ui.kit.show(); fs.readFileSync(join('a')); 
     expect(outcomes(graph, 'a.ts#user')).toEqual(['z.string -> external']);
   });
 });
+
+describe('global types that packages install', () => {
+  const NODE_TYPES = {
+    'package.json': JSON.stringify({ name: '@types/node', types: 'index.d.ts' }),
+    'index.d.ts': "declare var process: { stdout: { write(text: string): void } };\ndeclare module 'node:fs' { export function readFileSync(path: string, encoding: string): string }",
+  };
+  const installed = (folder: string): Record<string, string> => Object.fromEntries(Object.entries(NODE_TYPES).map(([name, text]) => [`${folder}node_modules/@types/node/${name}`, text]));
+  const SOURCE = "import { readFileSync } from 'node:fs';\nexport function user() { process.stdout.write('a'); readFileSync('a', 'utf8').split(','); }";
+  const KNOWN = ["process.stdout.write -> external", "readFileSync -> external", "readFileSync('a', 'utf8').split -> external"];
+
+  it('are read although no file imports them', () => {
+    expect(outcomes(analyzeFiles({ ...installed(''), 'src/a.ts': SOURCE }), 'src/a.ts#user')).toEqual(KNOWN);
+  });
+
+  it('are found above the folder that is read', () => {
+    expect(outcomes(analyzeFiles({ ...installed(''), 'src/a.ts': SOURCE }, {}, 'src'), 'a.ts#user')).toEqual(KNOWN);
+  });
+
+  it('are found in the app that installs them', () => {
+    expect(outcomes(analyzeFiles({ ...installed('apps/web/'), 'apps/web/a.ts': SOURCE }), 'apps/web/a.ts#user')).toEqual(KNOWN);
+  });
+});

@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { Project, ts } from 'ts-morph';
 import type { SourceFile } from 'ts-morph';
@@ -66,6 +66,15 @@ function dropCompiledCopies(project: Project): void {
   }
 }
 
+/** Every `node_modules/@types` that applies to the files: next to them or in any folder above. */
+function typeRootsOf(files: SourceFile[]): string[] {
+  const folders = new Set<string>();
+  for (const sf of files) {
+    for (let folder: string = sf.getDirectoryPath(); !folders.has(folder); folder = path.dirname(folder)) folders.add(folder);
+  }
+  return [...folders].map((folder) => path.join(folder, 'node_modules', '@types')).filter((folder) => existsSync(folder));
+}
+
 export function loadProject(rootDir: string, options: LoadOptions = {}): LoadedProject {
   const root = toPosix(path.resolve(rootDir));
 
@@ -95,6 +104,9 @@ export function loadProject(rootDir: string, options: LoadOptions = {}): LoadedP
     .getSourceFiles()
     .filter((sf) => !sf.isDeclarationFile() && toPosix(sf.getFilePath()).startsWith(`${root}/`) && staysInside(sf.getFilePath(), realRoot))
     .sort((a, b) => a.getFilePath().localeCompare(b.getFilePath()));
+
+  // Global types, such as those of Node, are imported by nobody, so they have to be asked for.
+  project.compilerOptions.set({ types: ['*'], typeRoots: typeRootsOf(files) });
 
   return { root, files };
 }
