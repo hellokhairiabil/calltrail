@@ -1,7 +1,7 @@
 import type { Token, TokenType } from './tokens.js';
 import { endsValue } from './values.js';
 
-/** Code up to a closing bracket, which is one of the code itself or the end of `${…}` in a template. */
+/** Code up to a closing bracket, which is one of the code itself or the end of `${…}` in a template or `{…}` in JSX. */
 export interface CodeFrame {
   readonly kind: 'code';
   readonly close: ')' | ']' | '}';
@@ -17,7 +17,20 @@ export interface TemplateFrame {
   readonly tokensBefore: number;
 }
 
-export type Frame = CodeFrame | TemplateFrame;
+/** Inside `<Card …>` or `</Card>`. */
+export interface TagFrame {
+  readonly kind: 'tag';
+  readonly isClosing: boolean;
+  /** Whether its name has been read. Attributes follow. */
+  hasName: boolean;
+}
+
+/** Between the tags of an element. */
+export interface TextFrame {
+  readonly kind: 'text';
+}
+
+export type Frame = CodeFrame | TemplateFrame | TagFrame | TextFrame;
 
 /** The last piece that is neither whitespace nor a comment. What the next one means depends on it. */
 export interface Previous {
@@ -29,6 +42,8 @@ export interface Previous {
 /** The source, how far it has been read and what surrounds that point. All parts of the scanner share it. */
 export interface Scanner {
   readonly source: string;
+  /** Whether "<" can open a JSX tag. */
+  readonly jsx: boolean;
   at: number;
   readonly tokens: Token[];
   /**
@@ -39,8 +54,8 @@ export interface Scanner {
   previous: Previous | undefined;
 }
 
-export function createScanner(source: string): Scanner {
-  return { source, at: 0, tokens: [], frames: [], previous: undefined };
+export function createScanner(source: string, jsx: boolean): Scanner {
+  return { source, jsx, at: 0, tokens: [], frames: [], previous: undefined };
 }
 
 /** Cuts the source up to `end` off as one piece. It always moves on, so that no loop can get stuck. */
@@ -52,4 +67,11 @@ export function take(scanner: Scanner, type: TokenType, end: number): void {
   scanner.at = to;
   if (type === 'comment' || token.text.trim() === '') return;
   scanner.previous = { token, end: to, isValue: endsValue(token, previous, previous?.end === at) };
+}
+
+/** Goes over to code that ends with `close`. It starts afresh, so a value can follow whatever was there before. */
+export function enterCode(scanner: Scanner, end: number, close: CodeFrame['close']): void {
+  take(scanner, 'plain', end);
+  scanner.frames.push({ kind: 'code', close });
+  scanner.previous = undefined;
 }

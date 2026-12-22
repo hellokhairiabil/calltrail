@@ -11,15 +11,15 @@ const BEFORE_VALUE = new Set([
 /** Keywords that are values themselves. */
 const VALUES = new Set(['false', 'null', 'super', 'this', 'true', 'undefined']);
 
-/** Whether a value ends with this piece, as with `a`, `1`, `f()`, `x!` or `x++`. */
+/** Whether a value ends with this piece, as with `a`, `1`, `f()`, `x!`, `x++` or `<br />`. */
 export function endsValue({ type, text }: Token, previous: Previous | undefined, isAttached: boolean): boolean {
   if (type === 'keyword') return VALUES.has(text);
   if (type !== 'plain' || NAME_START.test(text)) return true;
   if (text === '!' || text === '++' || text === '--') return isAttached && previous?.isValue === true;
-  return text === ')' || text === ']' || text === '}' || text === '>';
+  return text === ')' || text === ']' || text === '}' || text === '>' || text === '/>';
 }
 
-/** Whether a value can start behind `previous`. Only there does "/" open a regex. Behind a value it divides. */
+/** Whether a value can start behind `previous`. Only there do "/" and "<" open a regex and a tag. */
 export function canStartValue(previous: Previous | undefined): boolean {
   if (!previous) return true;
   const { token, isValue } = previous;

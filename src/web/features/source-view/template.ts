@@ -1,5 +1,5 @@
 import { templateTextEnd } from './literals.js';
-import { take } from './scanner.js';
+import { enterCode, take } from './scanner.js';
 import type { Scanner, TemplateFrame } from './scanner.js';
 
 export function openTemplate(scanner: Scanner): void {
@@ -10,11 +10,8 @@ export function openTemplate(scanner: Scanner): void {
 /** Reads on inside a template, where the code in `${…}` is read as code. */
 export function readTemplate(scanner: Scanner, template: TemplateFrame): void {
   const { source, at, frames } = scanner;
-  if (source.startsWith('${', at)) {
-    take(scanner, 'template', at + 2);
-    frames.push({ kind: 'code', close: '}' });
-    scanner.previous = undefined;
-  } else if (source[at] === '`') {
+  if (source.startsWith('${', at)) enterCode(scanner, at + 2, '}');
+  else if (source[at] === '`') {
     take(scanner, 'template', at + 1);
     frames.pop();
     foldTemplate(scanner, template);

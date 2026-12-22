@@ -1,4 +1,4 @@
-export type TokenType = 'plain' | 'comment' | 'string' | 'template' | 'number' | 'keyword' | 'regex';
+export type TokenType = 'plain' | 'comment' | 'string' | 'template' | 'number' | 'keyword' | 'regex' | 'tag';
 
 export interface Token {
   type: TokenType;

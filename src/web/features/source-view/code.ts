@@ -1,3 +1,4 @@
+import { openTag, startsTag } from './jsx.js';
 import { commentEnd, matchAt, numberEnd, regexEnd, startsComment, startsNumber, stringEnd } from './literals.js';
 import { take } from './scanner.js';
 import type { CodeFrame, Scanner } from './scanner.js';
@@ -29,6 +30,7 @@ export function readCode(scanner: Scanner): void {
   else if (char === '"' || char === "'") take(scanner, 'string', stringEnd(source, at));
   else if (char === '`') openTemplate(scanner);
   else if (startsNumber(source, at)) take(scanner, 'number', numberEnd(source, at));
+  else if (startsTag(scanner)) openTag(scanner);
   else if (char === '(' || char === '[' || char === '{') openBracket(scanner, CLOSING[char]);
   else if (char === ')' || char === ']' || char === '}') closeBracket(scanner, char);
   else if (char === '/') {
