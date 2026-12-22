@@ -78,3 +78,17 @@ describe('an object that was built from a known class', () => {
     expect(outcomes(graph, 'use.ts#user')).toEqual(['log.m -> log.ts#L.m']);
   });
 });
+
+describe('other ways to override', () => {
+  it('a field of the parent hides a method of the child', () => {
+    const graph = analyzeFiles({ 'a.js': 'class A { m = () => {}; }\nclass B extends A { m() {} go() { this.m(); } }\nfunction user() { new B().m(); }' });
+    expect(outcomes(graph, 'a.js#user')).toEqual(['B -> a.js#B', 'new B().m -> unresolved']);
+    expect(outcomes(graph, 'a.js#B.go')).toEqual(['this.m -> unresolved']);
+  });
+
+  it('a constructor may put another function in the place of a method', () => {
+    const graph = analyzeFiles({ 'a.js': 'class A { constructor() { this.m = () => {}; } m() {} go() { this.m(); } }\nfunction user() { new A().m(); }' });
+    expect(outcomes(graph, 'a.js#A.go')).toEqual(['this.m -> unresolved']);
+    expect(outcomes(graph, 'a.js#user')).toEqual(['A -> a.js#A.constructor', 'new A().m -> unresolved']);
+  });
+});

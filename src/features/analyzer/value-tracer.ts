@@ -3,7 +3,7 @@ import type { BindingElement, CallExpression, PropertyAccessExpression, Symbol }
 import { isUsedAsWritten, ownProperty } from './literals.js';
 import type { OutsideCode } from './outside-code.js';
 import { isClassNode, isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap } from './syntax.js';
-import type { FunctionNode } from './syntax.js';
+import type { ClassNode, FunctionNode } from './syntax.js';
 import { handsBack } from './wrappers.js';
 import type { Writes } from './writes.js';
 
@@ -152,6 +152,11 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
     return valueOf(declaration.getExpression()) === owner ? valueOfDeclaration(declaration) : undefined;
   };
 
+  const parentOf = (cls: ClassNode): Node | undefined => {
+    const extended = cls.getExtends()?.getExpression();
+    return extended && valueOf(extended);
+  };
+
   const valueOfClassMember = (member: Symbol | undefined, written: Symbol | undefined): Node | undefined => {
     const [declaration] = member?.getDeclarations() ?? [];
     if (!member || !declaration || (written && writes.isRewritten(written, declaration))) return undefined;
@@ -165,7 +170,15 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
     const [declaration] = candidates;
     if (!declaration || candidates.length !== 1 || writes.isRewritten(member, declaration)) return undefined;
     const cls = declaration.getParent();
-    return isClassNode(cls) || isAssignedInstanceMember(declaration) ? valueOfDeclaration(declaration) : undefined;
+    const isCertain = isClassNode(cls) ? !isHiddenByField(cls, member.getName()) : isAssignedInstanceMember(declaration);
+    return isCertain ? valueOfDeclaration(declaration) : undefined;
+  };
+
+  /** A field lives on the object itself, so one that a parent class sets hides a method of the child. */
+  const isHiddenByField = (cls: ClassNode, name: string): boolean => {
+    const parent = parentOf(cls);
+    if (!isClassNode(parent)) return false;
+    return parent.getInstanceProperties().some((field) => Node.isPropertyDeclaration(field) && field.getName() === name) || isHiddenByField(parent, name);
   };
 
   const valueOfBinding = (element: BindingElement): Node | undefined => {
