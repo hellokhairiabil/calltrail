@@ -44,7 +44,7 @@ node dist/bin.js --help
 
 - Press `/` to search for a function, class or method. Results are ranked by name, then by path.
 - Click a call, or move with the arrow keys and press `Enter` or `→`, to open it as the next panel. Panels to its right are replaced.
-- **Called by** lists who calls the current function. Picking one walks the trail up a step.
+- **Used by** lists who calls, renders or hands over the current function. Picking one walks the trail up a step.
 - `←` or `Backspace` closes the last panel. `Esc` leaves the search box.
 - Hovering a call highlights the lines in the source where it happens.
 - The filters at the top hide calls to code outside the project, calls that could not be resolved, functions only passed by reference, and `<module>` entries. Filters only change what lists show.
