@@ -1,7 +1,8 @@
 import { Node, SyntaxKind, ts } from 'ts-morph';
 import type { Symbol } from 'ts-morph';
+import type { Packages } from './packages.js';
 import { toPosix } from './paths.js';
-import { symbolOf, unwrap } from './syntax.js';
+import { loadedModule, symbolOf, unwrap } from './syntax.js';
 import type { Writes } from './writes.js';
 
 /** Tells code outside the project (packages, built-ins, `declare`) from code that is merely unknown. */
@@ -10,6 +11,8 @@ export interface OutsideCode {
   contains(node: Node): boolean;
   /** True when only outside code declares the symbol. */
   declares(symbol: Symbol): boolean;
+  /** True for `z` and `z.string` when `z` comes from a package, whether or not that is installed. */
+  isPackageExport(expression: Node): boolean;
   /** True for a method that library objects bring themselves, unlike a callback somebody puts on them. */
   isLibraryMethod(symbol: Symbol): boolean;
   /** True when calling the expression runs a function that outside code made, such as the `setOpen` of `useState()`. */
@@ -33,7 +36,17 @@ const initializerOf = (declaration: Node): Node | undefined => {
   return Node.isVariableDeclaration(node) ? node.getInitializer() : undefined;
 };
 
-export function createOutsideCode(root: string, writes: Writes): OutsideCode {
+/** The `'zod'` in `import { z } from 'zod'` and `const { z } = require('zod')`, for the name `z`. */
+const importedFrom = (name: Node): string | undefined => {
+  const declaration = name.getSymbol()?.getDeclarations()[0];
+  const statement = declaration?.getFirstAncestorByKind(SyntaxKind.ImportDeclaration);
+  if (statement) return statement.getModuleSpecifierValue();
+  const initializer = declaration && initializerOf(declaration);
+  const call = initializer && unwrap(initializer);
+  return Node.isCallExpression(call) ? loadedModule(call)?.getLiteralText() : undefined;
+};
+
+export function createOutsideCode(root: string, writes: Writes, packages: Packages): OutsideCode {
   const isOutside = (declaration: ts.Node): boolean => {
     const file = declaration.getSourceFile();
     const path = toPosix(file.fileName);
@@ -63,9 +76,10 @@ export function createOutsideCode(root: string, writes: Writes): OutsideCode {
     }
     const symbol = Node.isIdentifier(node) ? symbolOf(node) : undefined;
     if (!symbol) return false;
-    if (declares(symbol)) return true;
     const [declaration, ...others] = symbol.getDeclarations();
-    if (!declaration || others.length > 0 || writes.isRewritten(symbol, declaration)) return false;
+    if (!declaration || writes.isRewritten(symbol, declaration)) return false;
+    if (declares(symbol)) return true;
+    if (others.length > 0) return false;
     const initializer = initializerOf(declaration);
     return initializer !== undefined && makes(initializer);
   };
@@ -73,6 +87,12 @@ export function createOutsideCode(root: string, writes: Writes): OutsideCode {
   return {
     contains: (node) => isOutside(node.compilerNode),
     declares,
+    isPackageExport(expression) {
+      let node = unwrap(expression);
+      while (Node.isPropertyAccessExpression(node)) node = unwrap(node.getExpression());
+      const specifier = Node.isIdentifier(node) ? importedFrom(node) : undefined;
+      return specifier !== undefined && packages.isInstalled(specifier, node.getSourceFile().getFilePath());
+    },
     isLibraryMethod: (symbol) =>
       declares(symbol) &&
       (symbol.compilerSymbol.declarations ?? []).every((d) => (ts.isMethodSignature(d) || ts.isMethodDeclaration(d) || ts.isFunctionDeclaration(d)) && !('questionToken' in d && d.questionToken)),

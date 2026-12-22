@@ -69,3 +69,48 @@ describe('a value made by a library', () => {
     expect(user('function f() {}\nfunction user() { let [, set] = useState(0); set = f; set(1); }')).toContain('set -> unresolved');
   });
 });
+
+describe('a package that is not installed', () => {
+  const manifest = (fields: object): string => JSON.stringify(fields);
+  const PACKAGE = { 'package.json': manifest({ name: 'app', dependencies: { zod: '^3.0.0', '@acme/ui': '1.0.0' }, devDependencies: { vitest: '1' } }) };
+
+  it('is outside when package.json lists it, and so are the modules of Node', () => {
+    const graph = analyzeFiles({
+      ...PACKAGE,
+      'src/a.ts': `import { z } from 'zod';
+import * as ui from '@acme/ui/button';
+import fs from 'node:fs';
+import { join } from 'path';
+export function user() { z.string(); ui.kit.show(); fs.readFileSync(join('a')); }`,
+      'src/b.js': "const { it } = require('vitest');\nconst os = require('os');\nfunction user() { it(); os.cpus(); }",
+    });
+    expect(outcomes(graph, 'src/a.ts#user')).toEqual(['fs.readFileSync -> external', 'join -> external', 'ui.kit.show -> external', 'z.string -> external']);
+    expect(outcomes(graph, 'src/b.js#user')).toEqual(['it -> external', 'os.cpus -> external']);
+  });
+
+  it('does not say where a call on its results goes, since nothing describes them', () => {
+    const graph = analyzeFiles({ ...PACKAGE, 'a.ts': "import { z } from 'zod';\nexport function user() { z.string().min(1); }" });
+    expect(outcomes(graph, 'a.ts#user')).toEqual(['z.string -> external', 'z.string().min -> unresolved']);
+  });
+
+  it('is only unknown when nothing lists it', () => {
+    const graph = analyzeFiles({ ...PACKAGE, 'a.ts': "import { x } from 'mystery';\nimport { y } from './missing';\nexport function user() { x(); y(); }" });
+    expect(outcomes(graph, 'a.ts#user')).toEqual(['x -> unresolved', 'y -> unresolved']);
+  });
+
+  it('is only unknown when it is a package of this very repository', () => {
+    const graph = analyzeFiles({
+      'package.json': manifest({ name: 'mono', dependencies: { '@mono/a': 'workspace:*' } }),
+      'app/package.json': manifest({ name: 'app', dependencies: { '@mono/b': '1.0.0' } }),
+      'libs/b/package.json': manifest({ name: '@mono/b' }),
+      'libs/b/index.ts': 'export function b() {}',
+      'app/use.ts': "import { a } from '@mono/a';\nimport { b } from '@mono/b';\nexport function user() { a(); b(); }",
+    });
+    expect(outcomes(graph, 'app/use.ts#user')).toEqual(['a -> unresolved', 'b -> unresolved']);
+  });
+
+  it('is found in the package.json above when only a part of the project is read', () => {
+    const graph = analyzeFiles({ ...PACKAGE, 'src/a.ts': "import { z } from 'zod';\nexport function user() { z.string(); }" }, {}, 'src');
+    expect(outcomes(graph, 'a.ts#user')).toEqual(['z.string -> external']);
+  });
+});

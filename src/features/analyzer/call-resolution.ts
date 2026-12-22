@@ -3,6 +3,7 @@ import type { Identifier, PropertyAccessExpression, SourceFile, Symbol } from 't
 import type { EdgeKind, SymbolInfo } from '../graph/index.js';
 import { indexClassHierarchy } from './class-hierarchy.js';
 import { createOutsideCode } from './outside-code.js';
+import { readPackages } from './packages.js';
 import type { SymbolIndex } from './symbol-index.js';
 import { isFunctionNode, symbolOf, unwrap } from './syntax.js';
 import { createValueTracer } from './value-tracer.js';
@@ -53,7 +54,7 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
   const writes = trackWrites(files);
   const tracer = createValueTracer(writes, (node) => index.byBody.has(node));
   const classes = indexClassHierarchy(files);
-  const outside = createOutsideCode(root, writes);
+  const outside = createOutsideCode(root, writes, readPackages(files.map((sf) => sf.getFilePath())));
 
   /** The symbol whose code runs when a known value is used. `new Foo()` lands on an explicit constructor. */
   const entryOf = (value: Node, use: EdgeKind): SymbolInfo | undefined => {
@@ -109,7 +110,7 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
 
       const name = nameOf(callee);
       const symbol = name && symbolOf(name);
-      if (!symbol) return UNRESOLVED;
+      if (!symbol || symbol.getDeclarations().length === 0) return outside.isPackageExport(callee) ? EXTERNAL : UNRESOLVED;
       if (outside.makesFunction(callee)) return EXTERNAL;
       if (!Node.isPropertyAccessExpression(callee)) return outside.declares(symbol) ? EXTERNAL : UNRESOLVED;
 
