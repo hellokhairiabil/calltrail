@@ -1,6 +1,6 @@
 import { Node, SyntaxKind } from 'ts-morph';
-import type { BindingElement, CallExpression, PropertyAccessExpression, Symbol } from 'ts-morph';
-import { isUsedAsWritten, ownProperty } from './literals.js';
+import type { BindingElement, CallExpression, PropertyAccessExpression, SourceFile, Symbol } from 'ts-morph';
+import { isUsedAsWritten, modelsIn, ownProperty } from './literals.js';
 import type { OutsideCode } from './outside-code.js';
 import { isClassNode, isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap } from './syntax.js';
 import type { ClassNode, FunctionNode } from './syntax.js';
@@ -78,8 +78,17 @@ const replacementsIn = (cls: ClassNode): Node[] => {
 const buildsSomethingElse = (cls: ClassNode): boolean =>
   replacementsIn(cls).some((result) => result.getType().getNonNullableType().getSymbol() !== cls.getSymbol());
 
-export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'names'>, isSymbolBody: (node: Node) => boolean): ValueTracer {
+export interface TracerSources {
+  files: SourceFile[];
+  writes: Writes;
+  outside: Pick<OutsideCode, 'names'>;
+  /** True for a node that has an entry of its own in the graph, where tracing can stop. */
+  isSymbolBody(node: Node): boolean;
+}
+
+export function createValueTracer({ files, writes, outside, isSymbolBody }: TracerSources): ValueTracer {
   const known = new Map<Node, Node | undefined>();
+  let models: Set<Node | undefined> | undefined;
 
   const valueOf = (expression: Node): Node | undefined => {
     const node = unwrap(expression);
@@ -229,11 +238,17 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
     );
     const parent = holder?.getParent();
     const object = Node.isFunctionExpression(holder) && Node.isPropertyAssignment(parent) ? parent.getParent() : parent;
-    if (Node.isObjectLiteralExpression(object)) return isUsedAsWritten(object) ? object : undefined;
+    if (Node.isObjectLiteralExpression(object)) return isUsedAsWritten(object) && !isModel(object) ? object : undefined;
     if (!Node.isFunctionExpression(holder)) return undefined;
     if (!Node.isBinaryExpression(parent)) return undefined;
     const left = parent.getLeft();
     return Node.isPropertyAccessExpression(left) || Node.isElementAccessExpression(left) ? valueOf(left.getExpression()) : undefined;
+  };
+
+  /** True when another object takes over the members of this one, and `this` in them with it. */
+  const isModel = (object: Node): boolean => {
+    models ??= new Set([...modelsIn(files)].map(valueOf));
+    return models.has(object);
   };
 
   /** What loading a module gives: whatever it assigns to `module.exports`, otherwise its exports. */

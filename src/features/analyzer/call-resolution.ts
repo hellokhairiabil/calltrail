@@ -45,7 +45,7 @@ const isTypeScript = (node: Node): boolean => /\.[cm]?tsx?$/.test(node.getSource
 export function createResolver(files: SourceFile[], index: SymbolIndex, root: string): Resolver {
   const writes = trackWrites(files);
   const outside = createOutsideCode(root, writes, readPackages(files.map((sf) => sf.getFilePath())));
-  const tracer = createValueTracer(writes, outside, (node) => index.byBody.has(node));
+  const tracer = createValueTracer({ files, writes, outside, isSymbolBody: (node) => index.byBody.has(node) });
   const classes = indexClassHierarchy(files);
 
   /**

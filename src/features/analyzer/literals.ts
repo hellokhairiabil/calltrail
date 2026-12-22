@@ -1,5 +1,5 @@
-import { Node } from 'ts-morph';
-import type { ObjectLiteralExpression } from 'ts-morph';
+import { Node, SyntaxKind } from 'ts-morph';
+import type { ObjectLiteralExpression, SourceFile } from 'ts-morph';
 import { propertyKey, unwrap, wrapperOf } from './syntax.js';
 
 /** The property an object literal ends up with, or undefined when a spread or computed key may decide it. */
@@ -27,4 +27,20 @@ export function isUsedAsWritten(object: Node): boolean {
     Node.isArrowFunction(parent) ||
     (Node.isBinaryExpression(parent) && unwrap(parent.getRight()) === object)
   );
+}
+
+/** Every expression whose object lends its members to another one: `{ ...base }`, `Object.create(base)`. */
+export function* modelsIn(files: SourceFile[]): Generator<Node> {
+  for (const sf of files) {
+    for (const spread of sf.getDescendantsOfKind(SyntaxKind.SpreadAssignment)) yield spread.getExpression();
+    for (const property of sf.getDescendantsOfKind(SyntaxKind.PropertyAssignment)) {
+      const value = propertyKey(property) === '__proto__' ? property.getInitializer() : undefined;
+      if (value) yield value;
+    }
+    for (const call of sf.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+      const callee = call.getExpression().getText();
+      const model = callee === 'Object.create' ? call.getArguments()[0] : callee === 'Object.setPrototypeOf' ? call.getArguments()[1] : undefined;
+      if (model) yield model;
+    }
+  }
 }

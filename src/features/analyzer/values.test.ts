@@ -207,3 +207,20 @@ describe('a member that is replaced under another name', () => {
     expect(after('const other = { run() {} };\nother.run = () => {};\nObject.assign(other, { run() {} });\nclass C { run = () => {}; }\nnew C().run = () => {};')).toBe('o.run -> a.ts#o.run');
   });
 });
+
+describe('this inside an object that others build on', () => {
+  const base = (child: string): string => {
+    const graph = analyzeFiles({ 'a.js': `const base = { run() { this.step(); }, step() {} };\n${child}` });
+    return outcomes(graph, 'a.js#base.run')[0]!;
+  };
+
+  it('may be the copy or the child', () => {
+    expect(base('const child = { ...base, step() {} };')).toBe('this.step -> unresolved');
+    expect(base('const child = Object.create(base);\nchild.step = function () {};')).toBe('this.step -> unresolved');
+    expect(base('const child = { __proto__: base, step() {} };')).toBe('this.step -> unresolved');
+  });
+
+  it('is the object itself when nobody does', () => {
+    expect(base('const child = { step() {} };')).toBe('this.step -> a.js#base.step');
+  });
+});
