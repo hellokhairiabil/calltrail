@@ -15,9 +15,10 @@ export interface SymbolInfo {
 /**
  * - `call`: `f()` / `obj.f()`
  * - `new`: `new F()`
- * - `callback`: a function passed by reference as an argument, e.g. `list.map(normalize)`
+ * - `render`: a component used as JSX, `<Card />`. React calls it later, not the code that mentions it.
+ * - `callback`: a function passed by reference, e.g. `list.map(normalize)` or `onClick={save}`
  */
-export type EdgeKind = 'call' | 'new' | 'callback';
+export type EdgeKind = 'call' | 'new' | 'render' | 'callback';
 
 /**
  * - `resolved`: `to` is a symbol inside the analyzed project
