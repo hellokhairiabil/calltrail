@@ -108,8 +108,26 @@ function rng(seed: number): () => number {
 
 const FRAGMENTS = [
   '/*', '*/', '//', '/', '`', '${', '}', '{', "'", '"', '\\', '\n', '\r\n', ' ', 'const', 'return', 'x', '1', '.', '0x', '1e', '[', ']', '(', ')',
-  '😀', '\u0000', 'é', '$', '#', '=>', '/=', 'a.b()', 'n', ';',
+  '😀', '\u0000', 'é', '$', '#', '=>', '/=', 'a.b()', 'n', ';', ',', ':', '?', '?.', '!', '++', '=', '@',
+  '<', '>', '</', '/>', '<>', '</>', '<a', '<a>', '</a>', '<Card.Header', ' b="', " c='", ' d={', '<T,>', '<T>(', '<T extends ', '<A<', '>>',
+  'type ', 'as ', 'is ', 'of ', 'from ', 'async', 'async (', 'delete', 'delete(', 'default:', 'switch (', 'if (', 'get ', 'static ', 'readonly ', 'interface ',
 ];
+
+/** The pieces must add up to the source, whatever it is, and lines must stay lines. */
+function expectWhole(source: string, where: string): void {
+  for (const jsx of [false, true]) {
+    let tokens: Token[] = [];
+    expect(() => {
+      tokens = tokenize(source, { jsx });
+    }, where).not.toThrow();
+    expect(tokens.map((t) => t.text).join(''), where).toBe(source);
+    expect(tokens.every((token) => token.text !== ''), where).toBe(true);
+    expect(tokens.some((token, index) => token.type === 'plain' && tokens[index + 1]?.type === 'plain'), where).toBe(false);
+    const lines = splitIntoLines(tokens);
+    expect(lines.length, where).toBe(source.split('\n').length);
+    expect(lines.map((line) => line.map((t) => t.text).join('')).join('\n'), where).toBe(source);
+  }
+}
 
 describe('tokenize on random input', () => {
   for (const seed of [1, 5, 11, 303, 8675309]) {
@@ -119,19 +137,34 @@ describe('tokenize on random input', () => {
         const pieces = 1 + Math.floor(random() * 30);
         let source = '';
         for (let i = 0; i < pieces; i += 1) source += FRAGMENTS[Math.floor(random() * FRAGMENTS.length)];
-        const where = `seed ${seed} round ${round} source ${JSON.stringify(source)}`;
-        let tokens: Token[] = [];
-        expect(() => {
-          tokens = tokenize(source);
-        }, where).not.toThrow();
-        expect(tokens.map((t) => t.text).join(''), where).toBe(source);
-        for (const token of tokens) expect(token.text, where).not.toBe('');
-        const lines = splitIntoLines(tokens);
-        expect(lines.length, where).toBe(source.split('\n').length);
-        expect(lines.map((line) => line.map((t) => t.text).join('')).join('\n'), where).toBe(source);
+        expectWhole(source, `seed ${seed} round ${round} source ${JSON.stringify(source)}`);
       }
     });
   }
+});
+
+describe('tokenize on a component that is cut somewhere', () => {
+  const component = `export async function List<T extends Item>({ items, as: Tag = 'ul' }: Props<T>): Promise<JSX.Element> {
+  const get = (item: T) => map.get(item.id)! as Row; // it's cached
+  switch (items.length) { default: return <Tag<T> title="it's
+    long" {...rest}>Don't {/* here */} {items.map((item) => <li key={\`a\${get(item)}\`}>{item.name}</li>)} <>or</> here</Tag>;
+  }
+}`;
+
+  it('reproduces every part of it', () => {
+    for (let at = 0; at <= component.length; at += 1) {
+      expectWhole(component.slice(0, at), `up to ${at}`);
+      expectWhole(component.slice(at), `from ${at}`);
+    }
+  });
+});
+
+describe('tokenize on endless repetition', () => {
+  // Functions that call each other would overflow the stack here, and searching ahead every time would exceed the time limit.
+  it.each(['`${', '<a>', '<a b={', '<a b=', '<a<', '<T>(', '{', '(', '[}', '(}', 'async(', 'if(', '<a "', "'", '</a>', 'x!', 'type '])('copes with %s', (piece) => {
+    const source = piece.repeat(40_000);
+    expect(tokenize(source, { jsx: true }).reduce((length, token) => length + token.text.length, 0)).toBe(source.length);
+  });
 });
 
 describe('splitIntoLines', () => {

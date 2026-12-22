@@ -21,22 +21,31 @@ export function mayHoldJsx(file: string): boolean {
 }
 
 /** Whether the code at the cursor is a tag. Behind a value "<" compares or opens type arguments, as in `a < b`. */
-export function startsTag({ source, jsx, at, previous }: Scanner): boolean {
+export function startsTag(scanner: Scanner): boolean {
+  const { source, jsx, at, previous } = scanner;
   if (!jsx || matchAt(TAG_START, source, at) === null) return false;
   if (source[at + 1] === '/') return true;
-  return canStartValue(previous) && previous?.token.text !== '<' && !startsTypeParameters(source, at);
+  return canStartValue(previous) && previous?.token.text !== '<' && !startsTypeParameters(scanner);
 }
 
 /**
- * Whether the "<" at `at` opens the type parameters of a function, as in `<T,>(x: T) => x`. Those of a function type,
- * as in `<T>(x: T) => T`, look just like a tag, except that no tag closes them.
+ * Whether the "<" at the cursor opens the type parameters of a function, as in `<T,>(x: T) => x`. Those of a function
+ * type, as in `<T>(x: T) => T`, look just like a tag, except that nothing closes it.
  */
-function startsTypeParameters(source: string, at: number): boolean {
+function startsTypeParameters(scanner: Scanner): boolean {
+  const { source, at } = scanner;
   const name = matchAt(NAME, source, at + 1);
   if (name === null) return false;
   const end = at + 1 + name.length;
   if (name === 'const' || matchAt(AFTER_TYPE_PARAMETER, source, end) !== null) return true;
-  return source.startsWith('>(', end) && !source.includes(`</${name}>`, end);
+  if (!source.startsWith('>(', end)) return false;
+  scanner.lastClosingTags ??= lastClosingTags(source);
+  return (scanner.lastClosingTags.get(name) ?? -1) < at;
+}
+
+/** One pass for all tags, because a search for each one could take minutes in a long file. */
+function lastClosingTags(source: string): Map<string, number> {
+  return new Map([...source.matchAll(/<\/([^\s<>]+)\s*>/g)].map((tag) => [tag[1] ?? '', tag.index]));
 }
 
 export function openTag(scanner: Scanner): void {

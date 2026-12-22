@@ -53,10 +53,12 @@ export interface Scanner {
    */
   readonly frames: Frame[];
   previous: Previous | undefined;
+  /** Where each JSX tag is closed for the last time. Only looked up when a "<" cannot be told otherwise. */
+  lastClosingTags: ReadonlyMap<string, number> | undefined;
 }
 
 export function createScanner(source: string, jsx: boolean): Scanner {
-  return { source, jsx, at: 0, tokens: [], frames: [], previous: undefined };
+  return { source, jsx, at: 0, tokens: [], frames: [], previous: undefined, lastClosingTags: undefined };
 }
 
 /** Cuts the source up to `end` off as one piece. It always moves on, so that no loop can get stuck. */
