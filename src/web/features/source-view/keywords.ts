@@ -16,6 +16,15 @@ const MODIFIERS = new Set([
 /** Keywords only in front of a name, because alone they are names: `type A = b`, but `const type = b`. */
 const IN_FRONT_OF_NAME = new Set([...MODIFIERS, 'asserts', 'enum', 'infer', 'interface', 'module', 'namespace', 'out', 'type', 'unique', 'using']);
 
+/** Keywords in front of parentheses and a block. The `await` is that of `for await (…) {`. */
+const IN_FRONT_OF_BLOCK = new Set(['await', 'catch', 'extends', 'for', 'function', 'if', 'switch', 'while', 'with']);
+
+/** Keywords in front of parentheses and a colon, which ends a case or starts a return type, as in `return (a): B => c`. */
+const IN_FRONT_OF_COLON = new Set(['case', 'function', 'new', 'return', 'yield']);
+
+/** Keywords that "<" follows only if they are the name of a method, as in `delete<T>(a: T) {}`. */
+const NEVER_IN_FRONT_OF_ANGLE = new Set(['delete', 'export', 'for', 'if', 'import', 'switch', 'while', 'with']);
+
 /** Keywords only right behind a value or a type, where no name can stand: `a as B`, `for (const a of b)`. */
 const BEHIND_VALUE = new Set(['as', 'from', 'is', 'of', 'satisfies']);
 
@@ -29,6 +38,8 @@ const COLON = /\s*[?!]?:/y;
 /** What follows the name of a field: `a = 1`, but not `a == 1` or `a => 1`. */
 const EQUALS = /\s*=(?![=>])/y;
 const CALL = /\(/y;
+const ANGLE = /\s*</y;
+const AFTER_PARENTHESES = /\s*(?:=>|[{:])/y;
 const QUOTE = /\s*['"]/y;
 /**
  * A name on the same line, which can also be computed, private or in quotes. A word like `in` is no name if it is
@@ -58,8 +69,21 @@ export function isKeyword(scanner: Scanner, word: string): boolean {
   if (!RESERVED.has(word)) return false;
   // Anywhere else it is a name, as in `{ default: a }` and `import { default as a }`.
   if (word === 'default') return isKeywordToken(previous, 'export') || (isInSwitch(scanner) && follows(COLON));
+  if (word === 'catch' || word === 'finally') return isBehindTry(previous);
+  if (NEVER_IN_FRONT_OF_ANGLE.has(word) && follows(ANGLE)) return false;
   // `export = a` is how TypeScript writes `module.exports = a`.
   return !(canStartMember(scanner) && (follows(COLON) || (follows(EQUALS) && word !== 'export')));
+}
+
+/**
+ * Whether the parentheses that end at `end` give the keyword in front of them away as a name. Behind those of a method
+ * comes its body or the type it returns, and `async` is only a keyword if an arrow follows.
+ */
+export function isMethodName({ token: { text }, canBeMember }: Previous, source: string, end: number): boolean {
+  const next = matchAt(AFTER_PARENTHESES, source, end)?.trim();
+  if (text === 'async') return next !== '=>' && next !== ':';
+  if (next === '{') return !IN_FRONT_OF_BLOCK.has(text);
+  return next === ':' && canBeMember === true && !IN_FRONT_OF_COLON.has(text);
 }
 
 const isKeywordToken = (previous: Previous | undefined, word: string): boolean => previous?.token.type === 'keyword' && previous.token.text === word;
@@ -72,11 +96,14 @@ function isBehindValue({ source, at, previous }: Scanner): boolean {
 
 function isInSwitch({ frames }: Scanner): boolean {
   const frame = frames[frames.length - 1];
-  return frame?.kind === 'code' && frame.close === '}' && frame.head?.text === 'switch';
+  return frame?.kind === 'code' && frame.close === '}' && frame.head?.token.text === 'switch';
 }
 
+const isBehindTry = (previous: Previous | undefined): boolean =>
+  previous?.token.text === '}' && (previous.head?.token.text === 'try' || previous.head?.token.text === 'catch');
+
 /** Whether the name of a member of an object, a type or a class can stand here. Members may be separated by line breaks only. */
-function canStartMember({ source, at, previous }: Scanner): boolean {
+export function canStartMember({ source, at, previous }: Scanner): boolean {
   if (!previous) return true;
   const { token, end, isValue } = previous;
   if (token.type === 'keyword' && MODIFIERS.has(token.text)) return true;

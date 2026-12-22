@@ -132,3 +132,41 @@ describe('a word that is only a keyword in front of a name', () => {
     expect(keywordsIn(source)).toEqual(others);
   });
 });
+
+describe('a word in front of parentheses', () => {
+  it.each<[string, string[]]>([
+    ['delete(a) { b }', []],
+    ['delete(a: string, b = c(d)): Promise<e> { f }', []],
+    ['delete<T>(a: T): Promise<T> { b }', []],
+    ["@Delete(':id')\n  delete(@Param('id') a: string) { b }", []],
+    ['a = { import(b) {}, new(c) {}, in(d) { e } }', []],
+    ['a: { delete(b: c): d; for(e: string): f }', []],
+    ['a() {}\n  catch(b) {}\n  finally(c) {}\n  if(d): e {}', []],
+    ['catch<T>(a: T) {}', []],
+    ['async delete(a) {}; static new(b) {}; public import(c: d): e {}', ['async', 'static', 'public']],
+  ])('is the name of a method in %s', (source, others) => {
+    expect(keywordsIn(source)).toEqual(others);
+  });
+
+  it.each<[string, string[]]>([
+    ['if (a) {} for (;;) {} while (b) {} with (c) {} switch (d) {}', ['if', 'for', 'while', 'with', 'switch']],
+    ['try {} catch (a) {} finally {}; try {}\ncatch {}\nfinally {}', ['try', 'catch', 'finally', 'try', 'catch', 'finally']],
+    ['for await (const a of b) {}', ['for', 'await', 'const', 'of']],
+    ['a = function (b: c): d {}; e = function <T>(f: T) {}', ['function', 'function']],
+    ['class A extends (B) {}', ['class', 'extends']],
+    ['delete (a.b);\nimport(c);\nsuper(d)\n  this.e', ['delete', 'import', 'super', 'this']],
+    ['return (a: b): c => d', ['return']],
+    ['export default (a: b): c => d', ['export', 'default']],
+    ["a ? import('b') : import('c')", ['import', 'import']],
+    ['a: { new (b: c): d; new <T>(e: T): f }', ['new', 'new']],
+    ['type A = abstract new (b: c) => d', ['type', 'abstract', 'new']],
+    ['switch (a) { case (b): c }', ['switch', 'case']],
+  ])('is a keyword in %s', (source, expected) => {
+    expect(keywordsIn(source)).toEqual(expected);
+  });
+
+  it('is the keyword async only if the parentheses belong to an arrow function', () => {
+    expect(keywordsIn('async (a) => b; async (c: () => d): Promise<e> => f; async () => {}')).toEqual(['async', 'async', 'async']);
+    expect(keywordsIn('beforeEach(async(() => { a })); async(b, (c) => d); e = { async(f) {} }')).toEqual([]);
+  });
+});

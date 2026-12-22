@@ -1,8 +1,8 @@
 import { openTag, startsTag } from './jsx.js';
-import { isKeyword } from './keywords.js';
+import { canStartMember, isKeyword, isMethodName } from './keywords.js';
 import { commentEnd, matchAt, numberEnd, regexEnd, startsComment, startsNumber, stringEnd } from './literals.js';
 import { take } from './scanner.js';
-import type { CodeFrame, Scanner } from './scanner.js';
+import type { CodeFrame, Frame, Previous, Scanner } from './scanner.js';
 import { openTemplate } from './template.js';
 import { canStartValue } from './values.js';
 
@@ -37,29 +37,39 @@ export function readCode(scanner: Scanner): void {
   } else {
     const word = matchAt(NAME, source, at);
     if (word === null) take(scanner, 'plain', at + (matchAt(LONG_SIGN, source, at)?.length ?? 1));
-    else take(scanner, isKeyword(scanner, word) ? 'keyword' : 'plain', at + word.length);
+    else take(scanner, isKeyword(scanner, word) ? 'keyword' : 'plain', at + word.length, { canBeMember: canStartMember(scanner) });
   }
 }
 
 function openBracket(scanner: Scanner, close: CodeFrame['close']): void {
   const { frames, previous } = scanner;
   take(scanner, 'plain', scanner.at + 1);
-  frames.push({ kind: 'code', close, head: previous?.token.type === 'keyword' ? previous.token : previous?.head });
+  frames.push({ kind: 'code', close, head: headOf(previous, close) });
+}
+
+/** The keyword in front of a bracket. A block can have it in front of its condition, as in `switch (a) {`. */
+function headOf(previous: Previous | undefined, close: CodeFrame['close']): Previous | undefined {
+  if (previous?.token.type === 'keyword') return previous;
+  return close === '}' && previous?.token.text === ')' ? previous.head : undefined;
+}
+
+function closeBracket(scanner: Scanner, close: CodeFrame['close']): void {
+  const { source, at, frames } = scanner;
+  const head = popBracket(frames, close)?.head;
+  if (close === ')' && head && isMethodName(head, source, at + 1)) head.token.type = 'plain';
+  const startsStatement = close === ')' && head !== undefined && STATEMENT_HEADS.has(head.token.text);
+  take(scanner, 'plain', at + 1, { head, isValue: !startsStatement });
 }
 
 /** Ends the bracket that `close` fits. One that fits nothing is left alone, as a piece of code can start inside. */
-function closeBracket(scanner: Scanner, close: CodeFrame['close']): void {
-  const { frames } = scanner;
-  take(scanner, 'plain', scanner.at + 1);
+function popBracket(frames: Frame[], close: CodeFrame['close']): CodeFrame | undefined {
   let frame = frames[frames.length - 1];
   // A brace also ends the other brackets that were left open inside it.
   while (close === '}' && frame?.kind === 'code' && frame.close !== '}') {
     frames.pop();
     frame = frames[frames.length - 1];
   }
-  if (frame?.kind !== 'code' || frame.close !== close) return;
+  if (frame?.kind !== 'code' || frame.close !== close) return undefined;
   frames.pop();
-  const { previous } = scanner;
-  if (close !== ')' || !frame.head || !previous) return;
-  scanner.previous = { ...previous, head: frame.head, isValue: !STATEMENT_HEADS.has(frame.head.text) };
+  return frame;
 }
