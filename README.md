@@ -71,14 +71,18 @@ A project written without type information resolves fewer method calls than a ty
 
 ### Known gaps
 
-The analysis is approximate. Things it does not follow yet:
+The analysis is approximate. It does not follow these yet:
 
-- methods defined inside object literals, class property arrows, getters and setters
-- `this.method()` inside plain functions, and methods called on request, response or other parameters whose type the code never states (so most of an Express-style app stays "could not resolve")
-- `super()` calls, and `this.method()` when a subclass overrides the method (it points at the definition the compiler sees, not at the overrides)
-- `export default function () {}` without a name
-- functions passed by reference through anything other than a plain name or `obj.name`
-- dynamic dispatch of any kind, `eval`, and `require` with a computed path
+- Getters, setters and `super()` calls. The code inside a getter counts as part of its class.
+- Functions written in an object that is not itself a top-level constant, such as `return { load() {} }` or `createRouter({ load() {} })`. They count as part of the code around them, and calls to them stay unresolved.
+- What a wrapper returns when it gets a function by name, such as `debounce(save)` or `withAuth(Page)`. React's own wrappers, such as `memo(Page)`, are followed.
+- `lazy(() => import('./page'))`. A lazy `<Page />` leads to this line, not on into the file.
+- `this.method()` in a plain function, and methods of requests, responses and other parameters whose type the code never states. Most of an Express app in plain JavaScript stays "could not resolve".
+- Functions stored with `=`, such as `button.onclick = save`, and classes that are handed over, such as `register(Cart)`. They are not listed as passed by reference.
+- Packages in the same repository whose `package.json` points at built files, unless `paths` in a `tsconfig.json` leads to their source.
+- Whatever is decided while the program runs: `table[name]()`, `eval`, and `require` with a computed path.
+
+One gap can make a link wrong. A property written under a computed name, as in `table[name] = stop`, goes unnoticed, so `table.run()` still leads to the function that was there first.
 
 Speed is bounded by the TypeScript checker, which does most of the work. On a laptop-class machine with two cores, the 142 files of the `express` repository take about 4 seconds with tests and about 1 second without them. The graph is computed once, when `serve` starts.
 
