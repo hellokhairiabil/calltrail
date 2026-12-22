@@ -2,6 +2,7 @@ import { Node, SyntaxKind } from 'ts-morph';
 import type { SourceFile } from 'ts-morph';
 import type { SymbolInfo, SymbolKind } from '../graph/index.js';
 import { relativePosix, toPosix } from './paths.js';
+import { textOf } from './text.js';
 
 export interface SymbolIndex {
   /** Every symbol, including `<module>` pseudo-symbols once they have been requested. */
@@ -85,7 +86,7 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
         if (Node.isPropertyAccessExpression(left) && (Node.isArrowFunction(right) || Node.isFunctionExpression(right))) {
           const statement = node.getParent();
           const range = Node.isExpressionStatement(statement) ? statement : node;
-          const info = add(sf, Node.isArrowFunction(right) ? 'arrow' : 'function', left.getText(), left.getNameNode(), right, range);
+          const info = add(sf, Node.isArrowFunction(right) ? 'arrow' : 'function', textOf(left), left.getNameNode(), right, range);
           const slot = `${info.file}#${info.name}`;
           const same = [...(assignedTo.get(slot) ?? []), info.id];
           assignedTo.set(slot, same);

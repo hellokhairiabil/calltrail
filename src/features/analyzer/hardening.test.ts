@@ -26,6 +26,25 @@ describe('files outside the analysed folder', () => {
   });
 });
 
+describe('CRLF files', () => {
+  it('give the same graph as LF files, also for statements split over lines', () => {
+    const source = [
+      'const Foo = () => {};',
+      'Foo.prototype',
+      '  .bar = function () {};',
+      'export function run(list) {',
+      '  return list',
+      '    .filter(Boolean);',
+      '}',
+      '',
+    ].join('\n');
+    const lf = analyze(project('lf', { 'm.js': source }));
+    const crlf = analyze(project('crlf', { 'm.js': source.replace(/\n/g, '\r\n') }));
+    expect(crlf.symbols).toEqual(lf.symbols);
+    expect(crlf.edges).toEqual(lf.edges);
+  });
+});
+
 describe('symbol ids', () => {
   it('stay unique when the same name repeats on one line', () => {
     const dir = project('dupes', { 'd.js': 'function a() {} function a() {} function a() {}\n' });
