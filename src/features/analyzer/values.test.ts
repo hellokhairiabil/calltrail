@@ -166,12 +166,19 @@ describe('a member that is replaced under another name', () => {
   /** What `user` gets when it calls `o.run()` after `source` did something to `o`. */
   const after = (source: string): string => outcomes(analyzeFiles({ 'a.ts': `const o = { run() {} };\n${source}\nfunction user() { o.run(); }` }), 'a.ts#user')[0]!;
 
+  it('is not resolved when an object of unknown identity gets a member of that name', () => {
+    expect(after('function patch(x: { run: () => void }) { x.run = () => {}; }\npatch(o);')).toBe('o.run -> unresolved');
+    expect(after('function patch(x: any) { x.run = () => {}; }\npatch(o);')).toBe('o.run -> unresolved');
+    expect(after('(o as any).run = () => {};')).toBe('o.run -> unresolved');
+  });
+
   it('is not resolved when the member is written by its name in quotes', () => {
     expect(after("o['run'] = () => {};")).toBe('o.run -> unresolved');
     expect(after("Reflect.set(o, 'run', () => {});")).toBe('o.run -> unresolved');
     expect(after("Object.defineProperty(o, 'run', { value() {} });")).toBe('o.run -> unresolved');
     expect(after('Object.defineProperties(o, { run: { value() {} } });')).toBe('o.run -> unresolved');
     expect(after('Object.assign(o, { run() {} });')).toBe('o.run -> unresolved');
+    expect(after('const loose: any = o;\nObject.defineProperty(loose, "run", { get() { return () => {}; } });')).toBe('o.run -> unresolved');
   });
 
   it('is not resolved when the members of another object are copied over it', () => {
@@ -179,9 +186,21 @@ describe('a member that is replaced under another name', () => {
     expect(after('const over = { stop() {} };\nObject.assign(o, over);')).toBe('o.run -> a.ts#o.run');
   });
 
+  it('stays resolved when a new object or a prototype gets copies', () => {
+    expect(after('const over = { run() {} };\nObject.assign({}, over, { run() {} });\nfunction Old(this: any) {}\nObject.assign(Old.prototype, over);\nOld.prototype.run = () => {};')).toBe('o.run -> a.ts#o.run');
+  });
+
   it('stays resolved when a class takes its own fields from an object of its shape', () => {
     const graph = analyzeFiles({ 'a.ts': 'class User { name = ""; constructor(fields: Partial<User>) { Object.assign(this, fields); } label() {} show() { this.label(); } }' });
     expect(outcomes(graph, 'a.ts#User.show')).toEqual(['this.label -> a.ts#User.label']);
+  });
+
+  it('stays resolved when an unknown object merely stores data under that name', () => {
+    expect(after('function count(x: any, n: number, row: any) { x.run = n; x.run = 1; x.run = row; }')).toBe('o.run -> a.ts#o.run');
+  });
+
+  it('stays resolved when an object that was just made gets a function of that name', () => {
+    expect(after('declare const proto: any;\nconst fresh = Object.create(proto);\nfresh.run = () => {};\nconst bag: any = {};\nbag.run = () => {};')).toBe('o.run -> a.ts#o.run');
   });
 
   it('stays resolved when another known object gets a member of that name', () => {

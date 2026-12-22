@@ -1,10 +1,11 @@
-import type { Node, SourceFile, Symbol } from 'ts-morph';
+import { Node } from 'ts-morph';
+import type { SourceFile, Symbol } from 'ts-morph';
 import { writesIn } from './assignments.js';
 import type { Write } from './assignments.js';
-import { unwrap } from './syntax.js';
+import { isClassNode, isFunctionNode, unwrap } from './syntax.js';
 
 export interface Writes {
-  /** True when anything besides `declaration` assigns to the variable or property, in any file. */
+  /** True when anything besides `declaration` may assign to the variable or property, in any file. */
   isRewritten(symbol: Symbol, declaration: Node): boolean;
 }
 
@@ -14,11 +15,19 @@ const sameSymbol = (a: Symbol, b: Symbol): boolean => {
   return declaration !== undefined && declaration === b.getValueDeclaration();
 };
 
-const hits = ({ name, owner, symbol }: Write, wanted: Symbol): boolean => {
-  // In a JavaScript class `this.m = f` declares a second `m` next to a method of that name, so ask the type too.
-  const written = [symbol(), owner && unwrap(owner).getType().getProperty(name)];
-  return written.some((other) => other !== undefined && sameSymbol(other, wanted));
-};
+const declaresVariable = (declaration: Node): boolean =>
+  Node.isVariableDeclaration(declaration) || Node.isFunctionDeclaration(declaration) || Node.isBindingElement(declaration) || Node.isClassDeclaration(declaration);
+
+/** True when only an interface, or nothing at all, describes the object that was written to: it can be any object. */
+const isAnybodys = (written: Symbol[]): boolean =>
+  written.flatMap((symbol) => symbol.getDeclarations()).every((d) => Node.isPropertySignature(d) || Node.isMethodSignature(d));
+
+const makesObject = (node: Node): boolean =>
+  Node.isObjectLiteralExpression(node) ||
+  isFunctionNode(node) ||
+  isClassNode(node) ||
+  (Node.isPropertyAccessExpression(node) && node.getName() === 'prototype') ||
+  (Node.isCallExpression(node) && node.getExpression().getText() === 'Object.create');
 
 /** Finds assignments, so a name that is written after its declaration is never taken for a constant. */
 export function trackWrites(files: SourceFile[]): Writes {
@@ -32,13 +41,36 @@ export function trackWrites(files: SourceFile[]): Writes {
     return byName;
   };
 
-  let writes: Map<string, Write[]> | undefined;
-  return {
-    isRewritten(symbol, declaration) {
-      writes ??= collect();
-      return (writes.get(symbol.getName()) ?? []).some(
-        (write) => write.target !== declaration && write.target.getParent() !== declaration && hits(write, symbol),
-      );
-    },
+  /** The object literal, function, class or prototype that gets a member, when it cannot be any other object. */
+  const madeObject = (owner: Node): Node | undefined => {
+    const node = unwrap(owner);
+    const symbol = Node.isIdentifier(node) ? node.getSymbol() : undefined;
+    const [declaration] = symbol?.getDeclarations() ?? [];
+    if (symbol && declaration && isRewritten(symbol, declaration)) return undefined;
+    const initializer = Node.isVariableDeclaration(declaration) ? declaration.getInitializer() : undefined;
+    const made = initializer ? unwrap(initializer) : (declaration ?? node);
+    return makesObject(made) ? made : undefined;
   };
+
+  /** True when a write may hit `symbol`, which is a member unless `isVariable`. */
+  const mayHit = (write: Write, symbol: Symbol, isVariable: boolean): boolean => {
+    const { name, owner } = write;
+    const direct = write.symbol();
+    if (!owner) return direct !== undefined && sameSymbol(direct, symbol);
+    // In a JavaScript class `this.m = f` declares a second `m` next to a method of that name, so ask the types too.
+    const made = madeObject(owner);
+    const written = [direct, unwrap(owner).getType().getProperty(name), made?.getType().getProperty(name)].filter((s) => s !== undefined);
+    if (written.some((other) => sameSymbol(other, symbol))) return true;
+    // `x.run = f` with an `x` of unknown identity may well be the object in question.
+    return !isVariable && !made && isAnybodys(written) && write.isFunction();
+  };
+
+  let writes: Map<string, Write[]> | undefined;
+  const isRewritten = (symbol: Symbol, declaration: Node): boolean => {
+    writes ??= collect();
+    return (writes.get(symbol.getName()) ?? []).some(
+      (write) => write.target !== declaration && write.target.getParent() !== declaration && mayHit(write, symbol, declaresVariable(declaration)),
+    );
+  };
+  return { isRewritten };
 }

@@ -2,6 +2,8 @@ import { Node, SyntaxKind } from 'ts-morph';
 import type {
   ArrowFunction,
   CallExpression,
+  ClassDeclaration,
+  ClassExpression,
   FunctionDeclaration,
   FunctionExpression,
   MethodDeclaration,
@@ -17,6 +19,10 @@ export type FunctionNode = FunctionLiteral | FunctionDeclaration | MethodDeclara
 
 export const isFunctionLiteral = (node: Node | undefined): node is FunctionLiteral =>
   Node.isArrowFunction(node) || Node.isFunctionExpression(node);
+
+export type ClassNode = ClassDeclaration | ClassExpression;
+
+export const isClassNode = (node: Node | undefined): node is ClassNode => Node.isClassDeclaration(node) || Node.isClassExpression(node);
 
 export const isFunctionNode = (node: Node | undefined): node is FunctionNode =>
   isFunctionLiteral(node) || Node.isFunctionDeclaration(node) || Node.isMethodDeclaration(node);
