@@ -58,12 +58,30 @@ describe('functions stored in an object', () => {
       'arrow module.exports.sub 1-1',
       'method exports.more.mul 2-2',
     ]);
+    expect(shapes('export default { load() {} };')).toEqual(['method default.load 1-1']);
   });
 
   it('stay part of the function around them when the object is local', () => {
     const graph = graphOf('function f() {}\nfunction user() { const local = { run() { f(); } }; return local; }');
     expect(graph.symbols.map((s) => s.name)).toEqual(['f', 'user']);
     expect(outcomes(graph, 'a.ts#user')).toEqual(['f -> a.ts#f']);
+  });
+});
+
+describe('a default export without a name', () => {
+  it('is a symbol called default', () => {
+    expect(shapes('export default function () {}')).toEqual(['function default 1-1']);
+    expect(shapes('export default async () => {};')).toEqual(['arrow default 1-1']);
+    expect(shapes('export default class {\n  run() {}\n}')).toEqual(['class default 1-3', 'method default.run 2-2']);
+  });
+
+  it('is found by whoever imports it', () => {
+    const graph = analyzeFiles({
+      'f.ts': 'export default function () {}',
+      'g.ts': 'export default () => {};',
+      'use.ts': "import f from './f';\nimport { default as g } from './g';\nexport function user() { f(); g(); }",
+    });
+    expect(outcomes(graph, 'use.ts#user')).toEqual(['f -> f.ts#default', 'g -> g.ts#default']);
   });
 });
 

@@ -15,6 +15,9 @@ export interface SymbolShape {
   range: Node;
 }
 
+/** What a nameless default export is called, which is also how other files import it. */
+const DEFAULT = 'default';
+
 const kindOf = (fn: FunctionLiteral): SymbolKind => (Node.isArrowFunction(fn) ? 'arrow' : 'function');
 
 const functionIn = (value: Node | undefined): FunctionLiteral | undefined => {
@@ -36,7 +39,7 @@ const isTopLevel = (statement: Node | undefined): boolean => {
 
 const className = (cls: Node | undefined): string | undefined => {
   if (!Node.isClassDeclaration(cls)) return undefined;
-  return cls.getName();
+  return cls.getName() ?? (cls.isDefaultExport() ? DEFAULT : undefined);
 };
 
 /**
@@ -50,6 +53,7 @@ function pathOf(object: ObjectLiteralExpression): string | undefined {
     return outer && `${outer}.${holder.getName()}`;
   }
   if (Node.isVariableDeclaration(holder)) return isTopLevel(holder.getVariableStatement()) && Node.isIdentifier(holder.getNameNode()) ? holder.getName() : undefined;
+  if (Node.isExportAssignment(holder)) return DEFAULT;
   if (!Node.isBinaryExpression(holder) || holder.getOperatorToken().getKind() !== SyntaxKind.EqualsToken) return undefined;
   const target = holder.getLeft();
   return isTopLevel(holder.getParent()) && Node.isPropertyAccessExpression(target) ? target.getText() : undefined;
@@ -63,8 +67,8 @@ function memberShape(node: Node, owner: string | undefined, fn: Node | undefined
 /** The entry a node stands for, if it is one. Overloads, abstract methods and `declare` have no body to read. */
 export function shapeOf(node: Node): SymbolShape | undefined {
   if (Node.isFunctionDeclaration(node)) {
-    const name = node.getName();
-    return name && node.hasBody() ? { kind: 'function', name, body: node, range: node } : undefined;
+    const name = node.getName() ?? DEFAULT;
+    return node.hasBody() ? { kind: 'function', name, body: node, range: node } : undefined;
   }
   if (Node.isClassDeclaration(node)) return classShape(node);
   if (Node.isConstructorDeclaration(node)) {
@@ -88,6 +92,10 @@ export function shapeOf(node: Node): SymbolShape | undefined {
     const fn = functionIn(node.getInitializer());
     if (!fn || !Node.isIdentifier(node.getNameNode())) return undefined;
     return { kind: kindOf(fn), name: node.getName(), body: fn, range: node.getVariableStatement() ?? node };
+  }
+  if (Node.isExportAssignment(node)) {
+    const fn = functionIn(node.getExpression());
+    return fn && { kind: kindOf(fn), name: DEFAULT, body: fn, range: node };
   }
   if (Node.isBinaryExpression(node) && node.getOperatorToken().getKind() === SyntaxKind.EqualsToken) {
     // `app.set = function () {}`, `exports.start = () => {}`: a function stored on a property.
