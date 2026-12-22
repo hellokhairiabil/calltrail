@@ -1,7 +1,7 @@
 import { Node, SyntaxKind } from 'ts-morph';
 import type { ClassDeclaration, MethodDeclaration, ObjectLiteralExpression, PropertyAssignment, PropertyDeclaration } from 'ts-morph';
 import type { SymbolKind } from '../graph/index.js';
-import { isFunctionLiteral, unwrap, wrapperOf } from './syntax.js';
+import { isFunctionLiteral, propertyKey, unwrap, wrapperOf } from './syntax.js';
 import type { FunctionLiteral } from './syntax.js';
 import { wrappedFunction } from './wrappers.js';
 
@@ -57,7 +57,7 @@ function pathOf(object: ObjectLiteralExpression): string | undefined {
   const holder = wrapperOf(object);
   if (Node.isPropertyAssignment(holder)) {
     const outer = pathOf(holder.getParentIfKindOrThrow(SyntaxKind.ObjectLiteralExpression));
-    return outer && `${outer}.${holder.getName()}`;
+    return outer && `${outer}.${propertyKey(holder) ?? holder.getName()}`;
   }
   if (Node.isVariableDeclaration(holder)) return isTopLevel(holder.getVariableStatement()) && Node.isIdentifier(holder.getNameNode()) ? holder.getName() : undefined;
   if (Node.isExportAssignment(holder)) return DEFAULT;
@@ -69,7 +69,7 @@ function pathOf(object: ObjectLiteralExpression): string | undefined {
 type Member = MethodDeclaration | PropertyDeclaration | PropertyAssignment;
 
 const memberShape = (member: Member, owner: string | undefined, held: HeldFunction | undefined): SymbolShape | undefined =>
-  owner !== undefined && held ? { ...held, name: `${owner}.${member.getName()}`, range: member } : undefined;
+  owner !== undefined && held ? { ...held, name: `${owner}.${propertyKey(member) ?? member.getName()}`, range: member } : undefined;
 
 /** The entry a node stands for, if it is one. Overloads, abstract methods and `declare` have no body to read. */
 export function shapeOf(node: Node): SymbolShape | undefined {

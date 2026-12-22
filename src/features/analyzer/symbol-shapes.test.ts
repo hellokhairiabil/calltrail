@@ -61,6 +61,10 @@ describe('functions stored in an object', () => {
     expect(shapes('export default { load() {} };')).toEqual(['method default.load 1-1']);
   });
 
+  it('are named without the quotes around their key', () => {
+    expect(shapes("const api = { 'load': () => {}, 'to-json': { run() {} } };")).toEqual(['arrow api.load 1-1', 'method api.to-json.run 1-1']);
+  });
+
   it('stay part of the function around them when the object is local', () => {
     const graph = graphOf('function f() {}\nfunction user() { const local = { run() { f(); } }; return local; }');
     expect(graph.symbols.map((s) => s.name)).toEqual(['f', 'user']);
