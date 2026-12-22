@@ -12,7 +12,7 @@ export function readTemplate(scanner: Scanner, template: TemplateFrame): void {
   const { source, at, frames } = scanner;
   if (source.startsWith('${', at)) {
     take(scanner, 'template', at + 2);
-    frames.push({ kind: 'code' });
+    frames.push({ kind: 'code', close: '}' });
     scanner.previous = undefined;
   } else if (source[at] === '`') {
     take(scanner, 'template', at + 1);

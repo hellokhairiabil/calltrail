@@ -57,6 +57,25 @@ describe('tokenize', () => {
     expect(kinds('f(1) / 2 / 3').some(([type]) => type === 'regex')).toBe(false);
   });
 
+  it('takes a slash for a division behind x++ and x!, which end a value', () => {
+    expect(kinds('i++ / 2 / 3; a.b! / c / d').some(([type]) => type === 'regex')).toBe(false);
+    expect(kinds('a && !/x/.test(b)')).toContainEqual(['regex', '/x/']);
+  });
+
+  it('finds a regex where a statement or an exported value starts', () => {
+    expect(kinds('if (f(a)) /x/.exec(b)')).toContainEqual(['regex', '/x/']);
+    expect(kinds('while (a) /x/.exec(b)')).toContainEqual(['regex', '/x/']);
+    expect(kinds('export default /x/;')).toContainEqual(['regex', '/x/']);
+    expect(kinds('call(if_(a) / b / c)').some(([type]) => type === 'regex')).toBe(false);
+  });
+
+  it('lets a closing brace end the brackets that were left open inside it', () => {
+    expect(tokenize('`${ f([ }`; x')).toEqual([
+      { type: 'template', text: '`${ f([ }`' },
+      { type: 'plain', text: '; x' },
+    ]);
+  });
+
   it('does not take a lone slash at the end for a regex', () => {
     expect(tokenize('x = /').map((t) => t.text).join('')).toBe('x = /');
   });

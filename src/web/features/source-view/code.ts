@@ -1,8 +1,8 @@
 import { commentEnd, matchAt, numberEnd, regexEnd, startsComment, startsNumber, stringEnd } from './literals.js';
 import { take } from './scanner.js';
-import type { Scanner } from './scanner.js';
+import type { CodeFrame, Scanner } from './scanner.js';
 import { openTemplate } from './template.js';
-import type { Token } from './tokens.js';
+import { canStartValue } from './values.js';
 
 const KEYWORDS = new Set([
   'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do',
@@ -11,37 +11,54 @@ const KEYWORDS = new Set([
   'try', 'typeof', 'undefined', 'var', 'void', 'while', 'with', 'yield',
 ]);
 
-/** After these a "/" starts a regular expression rather than a division. */
-const REGEX_AFTER_KEYWORD = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
-const REGEX_AFTER_PUNCT = new Set([...'(,=:[!&|?{;+-*%<>~^']);
+/** Behind the parentheses of these a statement starts, so what follows is not an operator. */
+const STATEMENT_HEADS = new Set(['for', 'if', 'while', 'with']);
 
-const IDENT = /[A-Za-z_$\u0080-\uFFFF][\w$\u0080-\uFFFF]*/y;
+const CLOSING = { '(': ')', '[': ']', '{': '}' } as const;
 
-function regexAllowed(previous: Token | undefined): boolean {
-  if (!previous) return true;
-  if (previous.type === 'keyword') return REGEX_AFTER_KEYWORD.has(previous.text);
-  return previous.type === 'plain' && REGEX_AFTER_PUNCT.has(previous.text);
-}
+const NAME = /[A-Za-z_$\u0080-\uFFFF][\w$\u0080-\uFFFF]*/y;
+
+/** Signs of several characters that must not be read one by one: the end of `=>` is not a ">". */
+const LONG_SIGN = /=>|\+\+|--|\.{3}|\?\.(?!\d)/y;
 
 /** Reads the next piece of code. */
 export function readCode(scanner: Scanner): void {
-  const { source, at, frames, previous } = scanner;
+  const { source, at, previous } = scanner;
   const char = source[at] ?? '';
   if (startsComment(source, at)) take(scanner, 'comment', commentEnd(source, at));
   else if (char === '"' || char === "'") take(scanner, 'string', stringEnd(source, at));
   else if (char === '`') openTemplate(scanner);
   else if (startsNumber(source, at)) take(scanner, 'number', numberEnd(source, at));
-  else if (char === '{') {
-    take(scanner, 'plain', at + 1);
-    frames.push({ kind: 'code' });
-  } else if (char === '}') {
-    take(scanner, 'plain', at + 1);
-    frames.pop();
-  } else if (char === '/') {
-    const end = regexAllowed(previous) ? regexEnd(source, at) : -1;
+  else if (char === '(' || char === '[' || char === '{') openBracket(scanner, CLOSING[char]);
+  else if (char === ')' || char === ']' || char === '}') closeBracket(scanner, char);
+  else if (char === '/') {
+    const end = canStartValue(previous) ? regexEnd(source, at) : -1;
     take(scanner, end === -1 ? 'plain' : 'regex', end);
   } else {
-    const word = matchAt(IDENT, source, at) ?? '';
+    const word = matchAt(NAME, source, at) ?? matchAt(LONG_SIGN, source, at) ?? '';
     take(scanner, KEYWORDS.has(word) ? 'keyword' : 'plain', at + word.length);
+  }
+}
+
+function openBracket(scanner: Scanner, close: CodeFrame['close']): void {
+  const before = scanner.previous?.token;
+  take(scanner, 'plain', scanner.at + 1);
+  scanner.frames.push({ kind: 'code', close, head: before?.type === 'keyword' ? before : undefined });
+}
+
+/** Ends the bracket that `close` fits. One that fits nothing is left alone, as a piece of code can start inside. */
+function closeBracket(scanner: Scanner, close: CodeFrame['close']): void {
+  const { frames } = scanner;
+  take(scanner, 'plain', scanner.at + 1);
+  let frame = frames[frames.length - 1];
+  // A brace also ends the other brackets that were left open inside it.
+  while (close === '}' && frame?.kind === 'code' && frame.close !== '}') {
+    frames.pop();
+    frame = frames[frames.length - 1];
+  }
+  if (frame?.kind !== 'code' || frame.close !== close) return;
+  frames.pop();
+  if (close === ')' && frame.head && STATEMENT_HEADS.has(frame.head.text) && scanner.previous) {
+    scanner.previous = { ...scanner.previous, isValue: false };
   }
 }
