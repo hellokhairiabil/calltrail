@@ -31,7 +31,7 @@ node dist/bin.js --help
 | --- | --- |
 | `--port 4173` | Port for `serve`. `0` picks a free one. |
 | `--host 127.0.0.1` | Address for `serve`. Requests whose `Host` header does not match are refused. |
-| `--include glob` | Files to read, relative to the folder. Repeatable. Default: every `.js .jsx .mjs .cjs .ts .tsx .mts .cts`. |
+| `--include glob` | Files to read, relative to the folder, such as `'src/**'`. Repeatable. Default: every `.js .jsx .mjs .cjs .ts .tsx .mts .cts`. |
 | `--exclude glob` | Files to skip. Repeatable. Replaces the defaults (`node_modules`, `dist`, `build`, `coverage`, `*.min.js` and test files). |
 | `--include-tests` | Keep test files (`test/`, `tests/`, `__tests__/`, `*.test.*`, `*.spec.*`). They are skipped by default because harness calls such as `it` and `describe` bury the code under test. |
 
