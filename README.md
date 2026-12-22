@@ -59,7 +59,7 @@ Every call is one of three things, and the app says which:
 
 - **Resolved**: there is one function or method it can lead to, and it is inside your project. It is a link you can follow.
 - **Outside the project**: it points into a package, one of Node's own modules, a built-in such as `Math.max`, or a file outside the folder you picked. A package that is listed in `package.json` counts even when it is not installed.
-- **Could not resolve**: the target depends on a value the code does not fix, for example a callback parameter, a component that arrives as a prop, a choice (`const h = ready ? start : wait; h()`), a variable that is assigned again (`let h = a; if (x) h = b; h()`), a property assigned in more than one place, or a method on a value that could be one of several classes or whose type is unknown. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
+- **Could not resolve**: the target depends on a value the code does not fix. It may be a function or component that arrives as a parameter, a prop or a context value, a choice (`const h = ready ? start : wait; h()`), a variable or property that is assigned again, or a method on a value whose type is unknown or could be one of several classes. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
 
 A component used as JSX, `<Card />`, is followed like a call, and a class component leads to its `render` method. HTML elements and custom elements are left out. A function that is handed over is only listed when it is clear which one it is, so passing on a prop is not.
 
