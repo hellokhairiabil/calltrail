@@ -42,9 +42,13 @@ function generate(seed: number): { source: string; expected: Expected[] } {
   const lines: string[] = [
     'class A { run() {} }',
     'class B { run() {} }',
+    'class C extends A { run() {} }',
     'const app = {};',
     'function pick(x) {',
     '  return x ? f0 : f1;',
+    '}',
+    'function give() {',
+    '  return f1;',
     '}',
     '',
   ];
@@ -58,7 +62,7 @@ function generate(seed: number): { source: string; expected: Expected[] } {
     };
     for (let s = 0, n = int(6); s < n; s++) {
       const j = int(count);
-      switch (int(11)) {
+      switch (int(17)) {
         case 0: // A named function: always resolved.
           add(`${name(j)}(a);`, { callee: name(j), kind: 'call', resolution: 'resolved', to: `p.js#${name(j)}` });
           break;
@@ -114,6 +118,46 @@ function generate(seed: number): { source: string; expected: Expected[] } {
             { callee: `r${s}`, kind: 'call', resolution: 'unresolved', to: null },
           );
           break;
+        case 10: // An object whose property is one of two functions.
+          add(
+            `const o${s} = { m: a ? f0 : f1 }; o${s}.m();`,
+            { callee: `o${s}.m`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
+        case 11: // The same choice, hidden behind destructuring.
+          add(
+            `const { m: d${s} } = a ? { m: f0 } : { m: f1 }; d${s}();`,
+            { callee: `d${s}`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
+        case 12: // An object whose property is exactly one function.
+          add(
+            `const v${s} = { m: ${name(j)} }; const { m: w${s} } = v${s}; v${s}.m(); w${s}();`,
+            { callee: `v${s}.m`, kind: 'call', resolution: 'resolved', to: `p.js#${name(j)}` },
+            { callee: `w${s}`, kind: 'call', resolution: 'resolved', to: `p.js#${name(j)}` },
+          );
+          break;
+        case 13: // The same object, but the property is written again.
+          add(
+            `const z${s} = { m: ${name(j)} }; if (a) z${s}.m = f0; z${s}.m();`,
+            { callee: `z${s}.m`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
+        case 14: // A function that always gives back the same function.
+          add(
+            'const g' + s + ' = give(); g' + s + '();',
+            { callee: 'give', kind: 'call', resolution: 'resolved', to: 'p.js#give' },
+            { callee: `g${s}`, kind: 'call', resolution: 'resolved', to: 'p.js#f1' },
+          );
+          break;
+        case 15: // A method that a subclass overrides, on a value that may be either.
+          add(
+            `const k${s} = a ? new A() : new C(); k${s}.run();`,
+            { callee: 'A', kind: 'call', resolution: 'resolved', to: 'p.js#A' },
+            { callee: 'C', kind: 'call', resolution: 'resolved', to: 'p.js#C' },
+            { callee: `k${s}.run`, kind: 'call', resolution: 'unresolved', to: null },
+          );
+          break;
         default: // A property assigned twice: which assignment runs depends on the path taken.
           add(
             `app.m${s} = function () {}; app.m${s} = () => {}; app.m${s}();`,
@@ -132,7 +176,7 @@ afterAll(() => {
 });
 
 describe('generated programs', () => {
-  it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
+  it.each(Array.from({ length: Number(process.env['SEEDS'] ?? 12) }, (_, i) => i + 1))(
     'seed %i: every edge matches what the program says, nothing is guessed',
     (seed) => {
       const { source, expected } = generate(seed);
@@ -142,7 +186,7 @@ describe('generated programs', () => {
 
       const graph = analyze(dir);
       const actual = graph.edges
-        .filter((e) => e.from !== 'p.js#pick')
+        .filter((e) => e.from !== 'p.js#pick' && e.from !== 'p.js#give')
         .map((e) => key({ from: e.from, callee: e.callee, kind: e.kind === 'callback' ? 'callback' : 'call', resolution: e.resolution, to: e.to }));
 
       expect(actual.sort(), `replay with seed ${seed}\n${source}`).toEqual(expected.map(key).sort());
