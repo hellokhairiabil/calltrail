@@ -1,10 +1,10 @@
-import { Node, SyntaxKind, ts } from 'ts-morph';
+import { Node } from 'ts-morph';
 import type { Identifier, PropertyAccessExpression, SourceFile, Symbol } from 'ts-morph';
 import type { EdgeKind, SymbolInfo } from '../graph/index.js';
 import { indexClassHierarchy } from './class-hierarchy.js';
-import { toPosix } from './paths.js';
+import { createOutsideCode } from './outside-code.js';
 import type { SymbolIndex } from './symbol-index.js';
-import { symbolOf, unwrap } from './syntax.js';
+import { isFunctionNode, symbolOf, unwrap } from './syntax.js';
 import { createValueTracer } from './value-tracer.js';
 import { trackWrites } from './writes.js';
 
@@ -49,20 +49,11 @@ const isAssignedInstanceMember = (declaration: Node): boolean => {
 
 const isTypeScript = (node: Node): boolean => /\.[cm]?tsx?$/.test(node.getSourceFile().getFilePath());
 
-/** True for code that only describes something defined elsewhere: `declare function f(): void`. */
-const isAmbient = (declaration: ts.Node): boolean => {
-  for (let node: ts.Node | undefined = declaration; node; node = node.parent) {
-    // On a class field `declare` only narrows the type, the value still comes from the parent class.
-    if (ts.isPropertyDeclaration(node) || !ts.canHaveModifiers(node)) continue;
-    if (ts.getModifiers(node)?.some((modifier) => modifier.kind === SyntaxKind.DeclareKeyword)) return true;
-  }
-  return false;
-};
-
 export function createResolver(files: SourceFile[], index: SymbolIndex, root: string): Resolver {
   const writes = trackWrites(files);
   const tracer = createValueTracer(writes, (node) => index.byBody.has(node));
   const classes = indexClassHierarchy(files);
+  const outside = createOutsideCode(root, writes);
 
   /** The symbol whose code runs when a known value is used. `new Foo()` lands on an explicit constructor. */
   const entryOf = (value: Node, use: EdgeKind): SymbolInfo | undefined => {
@@ -72,18 +63,6 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
       if (symbol) return symbol;
     }
     return index.byBody.get(value);
-  };
-
-  const isOutside = (symbol: Symbol): boolean => {
-    const declarations = symbol.compilerSymbol.declarations ?? [];
-    return (
-      declarations.length > 0 &&
-      declarations.every((declaration) => {
-        const file = declaration.getSourceFile();
-        const path = toPosix(file.fileName);
-        return file.isDeclarationFile || !path.startsWith(`${root}/`) || path.slice(root.length).includes('/node_modules/') || isAmbient(declaration);
-      })
-    );
   };
 
   /**
@@ -125,16 +104,19 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
       const value = tracer.valueOf(callee);
       const known = value && entryOf(value, use);
       if (known) return { resolution: 'resolved', symbol: known };
+      // The function is known, but it is outside or, like one inside a local object, no entry of its own.
+      if (isFunctionNode(value)) return outside.contains(value) ? EXTERNAL : UNRESOLVED;
 
       const name = nameOf(callee);
       const symbol = name && symbolOf(name);
       if (!symbol) return UNRESOLVED;
-      if (!Node.isPropertyAccessExpression(callee)) return isOutside(symbol) ? EXTERNAL : UNRESOLVED;
+      if (outside.makesFunction(callee)) return EXTERNAL;
+      if (!Node.isPropertyAccessExpression(callee)) return outside.declares(symbol) ? EXTERNAL : UNRESOLVED;
 
       const receiver = callee.getExpression();
-      if (isOutside(symbol)) {
+      if (outside.declares(symbol)) {
         // An inferred library type is good enough where the compiler checks what is assigned.
-        const certain = isTypeScript(receiver) || !isInferred(receiver);
+        const certain = outside.isLibraryMethod(symbol) && (isTypeScript(receiver) || !isInferred(receiver));
         return certain && !mayBeSubclass(receiver, callee.getName()) ? EXTERNAL : UNRESOLVED;
       }
       if (isInferred(receiver)) return UNRESOLVED;
