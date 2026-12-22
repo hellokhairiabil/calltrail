@@ -100,9 +100,9 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
     });
   };
 
-  /** False when the receiver is exactly one class: `new Foo().m()`, `super.m()`. */
+  /** False when the receiver is exactly one class, as in `new Foo().m()` and `super.m()`, or `m` is private. */
   const mayBeSubclass = (receiver: Node, name: string): boolean => {
-    if (Node.isSuperExpression(receiver) || Node.isNewExpression(tracer.valueOf(receiver))) return false;
+    if (name.startsWith('#') || Node.isSuperExpression(receiver) || Node.isNewExpression(tracer.valueOf(receiver))) return false;
     const type = receiver.getType().getNonNullableType().getSymbol();
     return type !== undefined && classes.isOverriddenBelow(type, name);
   };

@@ -114,3 +114,10 @@ describe('a receiver whose type the author wrote', () => {
     expect(user('function user(cb: () => void, x: any) { cb(); x.run(); }')).toEqual(['cb -> unresolved', 'x.run -> unresolved']);
   });
 });
+
+describe('private methods', () => {
+  it('are resolved, and nothing can override them', () => {
+    const graph = graphOf('class K {\n  go() { this.#load(); }\n  #load() {}\n}\nclass L extends K {\n  #load() {}\n}');
+    expect(outcomes(graph, 'a.ts#K.go')).toEqual(['this.#load -> a.ts#K.#load']);
+  });
+});
