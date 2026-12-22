@@ -3,10 +3,10 @@ import { FILTER_KEYS, defaultFilters, toggleFilter } from './filters.js';
 import type { FilterKey, FilterState } from './filters.js';
 
 const LABELS: Record<FilterKey, { text: string; title: string }> = {
-  hideExternal: { text: 'external', title: 'Hide calls to code outside the project' },
-  hideUnresolved: { text: 'unresolved', title: 'Hide calls that could not be resolved' },
+  hideExternal: { text: 'external', title: 'Hide uses of code outside the project' },
+  hideUnresolved: { text: 'unresolved', title: 'Hide uses that could not be resolved' },
   hideCallbacks: { text: 'callbacks', title: 'Hide functions that are only passed by reference' },
-  hideModules: { text: 'module', title: 'Hide <module> symbols from search and callers' },
+  hideModules: { text: 'module', title: 'Hide <module> symbols from search and from "Used by"' },
 };
 
 export interface FiltersToolbar {
