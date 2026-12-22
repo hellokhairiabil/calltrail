@@ -26,4 +26,12 @@ describe('which files are read', () => {
     expect(read(['main.ts', ...tests])).toEqual(['main.ts']);
     expect(read(['main.ts', ...tests], { includeTests: true })).toHaveLength(tests.length + 1);
   });
+
+  it('are the sources, not the JavaScript compiled next to them', () => {
+    expect(read(['a.ts', 'a.js', 'b.tsx', 'b.js', 'c.mts', 'c.mjs', 'd.js'])).toEqual(['a.ts', 'b.tsx', 'c.mts', 'd.js']);
+  });
+
+  it('are exactly what include asks for, compiled or not', () => {
+    expect(read(['a.ts', 'a.js'], { include: ['**/*.js'] })).toEqual(['a.js']);
+  });
 });

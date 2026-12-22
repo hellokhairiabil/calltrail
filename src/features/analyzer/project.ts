@@ -51,6 +51,20 @@ function staysInside(file: string, realRoot: string): boolean {
   }
 }
 
+/** The TypeScript files that `file` may have been compiled from: `a.ts` and `a.tsx` for `a.js`. */
+function possibleSources(file: string): string[] {
+  const [, base, module] = /^(.*)\.([cm]?)jsx?$/.exec(file) ?? [];
+  if (base === undefined) return [];
+  return module ? [`${base}.${module}ts`] : [`${base}.ts`, `${base}.tsx`];
+}
+
+/** Drops JavaScript that sits next to its TypeScript source, as the compiler does, or every function would be there twice. */
+function dropCompiledCopies(project: Project): void {
+  for (const sf of project.getSourceFiles()) {
+    if (possibleSources(sf.getFilePath()).some((source) => project.getSourceFile(source))) project.removeSourceFile(sf);
+  }
+}
+
 export function loadProject(rootDir: string, options: LoadOptions = {}): LoadedProject {
   const root = toPosix(path.resolve(rootDir));
 
@@ -71,6 +85,8 @@ export function loadProject(rootDir: string, options: LoadOptions = {}): LoadedP
     ...(options.include ?? DEFAULT_INCLUDE).map((glob) => `${root}/${glob}`),
     ...(options.exclude ?? defaultExclude(options.includeTests)).map((glob) => `!${root}/${glob}`),
   ]);
+
+  dropCompiledCopies(project);
 
   const realRoot = toPosix(realpathSync(root));
   const files = project
