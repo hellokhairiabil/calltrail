@@ -78,9 +78,18 @@ The analysis is approximate. It does not follow these yet:
 - `this.method()` in a plain function, and methods of parameters whose type the code never states, such as `req` and `res`. Most of an Express app in plain JavaScript stays "could not resolve".
 - Functions stored with `=`, such as `button.onclick = save`, and classes that are handed over. They are not listed as passed by reference.
 - Packages in the same repository whose `package.json` points at built files, unless `paths` in a `tsconfig.json` leads to their source.
+- Classes written as an expression, such as `module.exports = class { … }`. They have no entry of their own.
+- Calls by a quoted name, such as `can['edit']()`, and functions that come out of `useMemo`.
 - Whatever is decided while the program runs: `table[name]()`, `eval`, and `require` with a computed path.
 
-One gap can make a link wrong. A property written under a computed name, as in `table[name] = stop`, goes unnoticed, so `table.run()` still leads to the function that was there first.
+A few things can make a link wrong, because calltrail does not notice them:
+
+- A member written under a computed name, as in `table[name] = stop`, and a prototype that changes while the program runs.
+- A method that another object borrows. `this` is taken to be the object or class the method is written in.
+- An object that only has the shape of a class. With `svc: Service`, it is taken for a real `Service`.
+- A constant that holds what a wrapper returns, as in `const save = debounce(() => …)`. It leads to the function inside.
+- An export that is assigned in two places, and a plain script whose function is named like a browser global, such as `open`.
+- JavaScript with a handwritten `.d.ts` next to it. Calls into it are listed as outside the project.
 
 Speed is bounded by the TypeScript checker, which does most of the work. On a laptop-class machine with two cores, the 142 files of the `express` repository take about 4 seconds with tests and about 1 second without them. The graph is computed once, when `serve` starts.
 
