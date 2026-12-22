@@ -64,6 +64,7 @@
   --tok-template: #1c6b45;
   --tok-number: #8a5200;
   --tok-regex: #a02f62;
+  --tok-tag: #2556a8;
   --tok-comment: #586762;
 }
 
@@ -97,6 +98,7 @@
     --tok-template: #7fd3a0;
     --tok-number: #f0b36b;
     --tok-regex: #f19ac0;
+    --tok-tag: #8fb4ff;
     --tok-comment: #8e9d98;
   }
 }
@@ -529,6 +531,7 @@ button {
 .tok-template { color: var(--tok-template); }
 .tok-number { color: var(--tok-number); }
 .tok-regex { color: var(--tok-regex); }
+.tok-tag { color: var(--tok-tag); }
 .tok-comment { color: var(--tok-comment); font-style: italic; }
 
 /* Loading: grey bars where the code will be, the same height as the final lines. */
