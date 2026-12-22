@@ -1,8 +1,9 @@
 import { Node, SyntaxKind } from 'ts-morph';
-import type { ClassDeclaration, ObjectLiteralExpression } from 'ts-morph';
+import type { ClassDeclaration, MethodDeclaration, ObjectLiteralExpression, PropertyAssignment, PropertyDeclaration } from 'ts-morph';
 import type { SymbolKind } from '../graph/index.js';
 import { isFunctionLiteral, unwrap, wrapperOf } from './syntax.js';
 import type { FunctionLiteral } from './syntax.js';
+import { wrappedFunction } from './wrappers.js';
 
 /** A piece of code that gets an entry of its own in the graph. */
 export interface SymbolShape {
@@ -20,9 +21,22 @@ const DEFAULT = 'default';
 
 const kindOf = (fn: FunctionLiteral): SymbolKind => (Node.isArrowFunction(fn) ? 'arrow' : 'function');
 
-const functionIn = (value: Node | undefined): FunctionLiteral | undefined => {
+/** A function as a variable or property holds it, possibly inside wrappers such as `memo(…)`. */
+type HeldFunction = Pick<SymbolShape, 'kind' | 'body'>;
+
+/**
+ * The function a value holds. `isOnItsOwn` says that no function surrounds it. There a wrapper belongs to
+ * the entry as well, and any wrapper counts if its result can be called. Inside a function only wrappers
+ * that give the function back do: for `const stop = listen(() => { … })` the code between the braces is
+ * better read as part of the function around it.
+ */
+const functionIn = (value: Node | undefined, isOnItsOwn: boolean): HeldFunction | undefined => {
   const inner = value && unwrap(value);
-  return isFunctionLiteral(inner) ? inner : undefined;
+  if (isFunctionLiteral(inner)) return { kind: kindOf(inner), body: inner };
+  const wrapped = Node.isCallExpression(inner) ? wrappedFunction(inner) : undefined;
+  if (!inner || !wrapped) return undefined;
+  if (isOnItsOwn && (wrapped.handedBack || inner.getType().getCallSignatures().length > 0)) return { kind: kindOf(wrapped.fn), body: inner };
+  return wrapped.handedBack ? { kind: kindOf(wrapped.fn), body: wrapped.fn } : undefined;
 };
 
 const isTopLevel = (statement: Node | undefined): boolean => {
@@ -52,10 +66,10 @@ function pathOf(object: ObjectLiteralExpression): string | undefined {
   return isTopLevel(holder.getParent()) && Node.isPropertyAccessExpression(target) ? target.getText() : undefined;
 }
 
-function memberShape(node: Node, owner: string | undefined, fn: Node | undefined, kind: SymbolKind): SymbolShape | undefined {
-  if (!owner || !fn || !(Node.isMethodDeclaration(node) || Node.isPropertyDeclaration(node) || Node.isPropertyAssignment(node))) return undefined;
-  return { kind, name: `${owner}.${node.getName()}`, body: fn, range: node };
-}
+type Member = MethodDeclaration | PropertyDeclaration | PropertyAssignment;
+
+const memberShape = (member: Member, owner: string | undefined, held: HeldFunction | undefined): SymbolShape | undefined =>
+  owner !== undefined && held ? { ...held, name: `${owner}.${member.getName()}`, range: member } : undefined;
 
 /** The entry a node stands for, if it is one. Overloads, abstract methods and `declare` have no body to read. */
 export function shapeOf(node: Node): SymbolShape | undefined {
@@ -71,32 +85,30 @@ export function shapeOf(node: Node): SymbolShape | undefined {
   if (Node.isMethodDeclaration(node)) {
     const parent = node.getParent();
     const owner = Node.isObjectLiteralExpression(parent) ? pathOf(parent) : className(parent);
-    return memberShape(node, owner, node.hasBody() ? node : undefined, 'method');
+    return node.hasBody() ? memberShape(node, owner, { kind: 'method', body: node }) : undefined;
   }
   if (Node.isPropertyDeclaration(node)) {
-    const fn = functionIn(node.getInitializer());
-    return fn && memberShape(node, className(node.getParent()), fn, kindOf(fn));
+    return memberShape(node, className(node.getParent()), functionIn(node.getInitializer(), true));
   }
   if (Node.isPropertyAssignment(node)) {
-    const fn = functionIn(node.getInitializer());
-    return fn && memberShape(node, pathOf(node.getParentIfKindOrThrow(SyntaxKind.ObjectLiteralExpression)), fn, kindOf(fn));
+    const owner = pathOf(node.getParentIfKindOrThrow(SyntaxKind.ObjectLiteralExpression));
+    return owner ? memberShape(node, owner, functionIn(node.getInitializer(), true)) : undefined;
   }
   if (Node.isVariableDeclaration(node)) {
-    const fn = functionIn(node.getInitializer());
-    if (!fn || !Node.isIdentifier(node.getNameNode())) return undefined;
-    return { kind: kindOf(fn), name: node.getName(), body: fn, range: node.getVariableStatement() ?? node };
+    const statement = node.getVariableStatement();
+    const held = Node.isIdentifier(node.getNameNode()) ? functionIn(node.getInitializer(), isTopLevel(statement)) : undefined;
+    return held && { ...held, name: node.getName(), range: statement ?? node };
   }
   if (Node.isExportAssignment(node)) {
-    const fn = functionIn(node.getExpression());
-    return fn && { kind: kindOf(fn), name: DEFAULT, body: fn, range: node };
+    const held = functionIn(node.getExpression(), true);
+    return held && { ...held, name: DEFAULT, range: node };
   }
   if (Node.isBinaryExpression(node) && node.getOperatorToken().getKind() === SyntaxKind.EqualsToken) {
     // `app.set = function () {}`, `exports.start = () => {}`: a function stored on a property.
     const target = node.getLeft();
-    const fn = functionIn(node.getRight());
-    if (!fn || !Node.isPropertyAccessExpression(target)) return undefined;
     const statement = node.getParent();
-    return { kind: kindOf(fn), name: target.getText(), body: fn, range: Node.isExpressionStatement(statement) ? statement : node };
+    const held = Node.isPropertyAccessExpression(target) ? functionIn(node.getRight(), isTopLevel(statement)) : undefined;
+    return held && { ...held, name: target.getText(), range: Node.isExpressionStatement(statement) ? statement : node };
   }
   return undefined;
 }

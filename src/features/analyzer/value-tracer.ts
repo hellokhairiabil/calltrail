@@ -3,6 +3,7 @@ import type { BindingElement, CallExpression, ObjectLiteralExpression, PropertyA
 import type { OutsideCode } from './outside-code.js';
 import { isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap } from './syntax.js';
 import type { FunctionNode } from './syntax.js';
+import { handsBack } from './wrappers.js';
 import type { Writes } from './writes.js';
 
 export interface ValueTracer {
@@ -225,6 +226,8 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
       const bound = valueOf(callee.getExpression());
       if (isFunctionNode(bound)) return bound;
     }
+    const [first] = call.getArguments();
+    if (first && handsBack(call)) return valueOf(first);
     const fn = valueOf(callee);
     if (!isFunctionNode(fn)) return undefined;
     const isGenerator = !Node.isArrowFunction(fn) && fn.isGenerator();
