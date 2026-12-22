@@ -1,7 +1,7 @@
 import { Node, SyntaxKind } from 'ts-morph';
 import type { ClassDeclaration, ObjectLiteralExpression } from 'ts-morph';
 import type { SymbolKind } from '../graph/index.js';
-import { isFunctionLiteral, unwrap } from './syntax.js';
+import { isFunctionLiteral, unwrap, wrapperOf } from './syntax.js';
 import type { FunctionLiteral } from './syntax.js';
 
 /** A piece of code that gets an entry of its own in the graph. */
@@ -23,13 +23,6 @@ const kindOf = (fn: FunctionLiteral): SymbolKind => (Node.isArrowFunction(fn) ? 
 const functionIn = (value: Node | undefined): FunctionLiteral | undefined => {
   const inner = value && unwrap(value);
   return isFunctionLiteral(inner) ? inner : undefined;
-};
-
-/** The node around parentheses and type-only syntax, the opposite of `unwrap`. */
-const wrapperOf = (node: Node): Node | undefined => {
-  let outer = node.getParent();
-  while (outer && unwrap(outer) !== outer) outer = outer.getParent();
-  return outer;
 };
 
 const isTopLevel = (statement: Node | undefined): boolean => {

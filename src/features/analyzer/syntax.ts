@@ -25,6 +25,13 @@ export function unwrap(node: Node): Node {
   return inner;
 }
 
+/** The node around parentheses and type-only syntax, the opposite of `unwrap`. */
+export function wrapperOf(node: Node): Node | undefined {
+  let outer = node.getParent();
+  while (outer && unwrap(outer) !== outer) outer = outer.getParent();
+  return outer;
+}
+
 /** The symbol a name stands for, with imports and re-exports followed to where it is declared. */
 export function symbolOf(name: Node): Symbol | undefined {
   const symbol = name.getSymbol();

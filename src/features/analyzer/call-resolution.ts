@@ -56,11 +56,14 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
   const classes = indexClassHierarchy(files);
   const outside = createOutsideCode(root, writes, readPackages(files.map((sf) => sf.getFilePath())));
 
-  /** The symbol whose code runs when a known value is used. `new Foo()` lands on an explicit constructor. */
+  /**
+   * The symbol whose code runs when a known value is used. `new Foo()` lands on an explicit constructor and
+   * `<Foo />` on the render method of a class component.
+   */
   const entryOf = (value: Node, use: EdgeKind): SymbolInfo | undefined => {
-    if (use === 'new' && (Node.isClassDeclaration(value) || Node.isClassExpression(value))) {
-      const [constructor] = value.getConstructors();
-      const symbol = constructor && index.byBody.get(constructor);
+    if (Node.isClassDeclaration(value) || Node.isClassExpression(value)) {
+      const member = use === 'new' ? value.getConstructors()[0] : use === 'render' ? value.getInstanceMethod('render') : undefined;
+      const symbol = member && index.byBody.get(member);
       if (symbol) return symbol;
     }
     return index.byBody.get(value);
