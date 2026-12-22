@@ -56,9 +56,9 @@ node dist/bin.js --help
 
 Every call is one of three things, and the app says which:
 
-- **Resolved**: the compiler found the function or method it names inside your project. It is a link you can follow.
-- **Outside the project**: it points into `node_modules`, a library definition or a built-in such as `Math.max`.
-- **Could not resolve**: the target depends on a value the code does not fix, for example a callback parameter, `const fn = pick(); fn()`, a variable that is assigned again (`let h = a; if (x) h = b; h()`), a property assigned in more than one place, or a method on a value that could be one of several classes, is a parameter, or whose type is unknown. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
+- **Resolved**: there is one function or method it can lead to, and it is inside your project. It is a link you can follow.
+- **Outside the project**: it points into a package, one of Node's own modules or a built-in such as `Math.max`. A package that is listed in `package.json` counts even when it is not installed.
+- **Could not resolve**: the target depends on a value the code does not fix, for example a callback parameter, a component that arrives as a prop, a choice (`const h = ready ? start : wait; h()`), a variable that is assigned again (`let h = a; if (x) h = b; h()`), a property assigned in more than one place, or a method on a value that could be one of several classes or whose type is unknown. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
 
 A project written without type information resolves fewer method calls than a typed one. That is a limit of static analysis, not a bug.
 
