@@ -13,6 +13,10 @@ describe('sliceLines', () => {
     expect(sliceLines(text, 3, 99)).toBe('c\nd');
   });
 
+  it('gives the same lines for CRLF files', () => {
+    expect(sliceLines('a\r\nb\r\nc\r\nd', 2, 3)).toBe('b\nc');
+  });
+
   it('returns an empty string when the range is past the end', () => {
     expect(sliceLines(text, 10, 12)).toBe('');
   });
