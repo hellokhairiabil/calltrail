@@ -111,6 +111,8 @@ src/web/
   app/        the one place that wires them together
 ```
 
+`npm run build:demo` builds `dist/demo`, the app with one recorded project in it. It needs no server, so any host for plain files can serve it. `wrangler.jsonc` sets it up for Cloudflare.
+
 The HTTP contract between the server and the app is in [`docs/api.md`](docs/api.md). The plan and its limits are in [`docs/plan.md`](docs/plan.md).
 
 ### Safety

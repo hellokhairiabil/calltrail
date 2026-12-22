@@ -1,0 +1,7 @@
+// The demo on Cloudflare: plain files, no Worker code. Build it with `npm run build:demo`.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "calltrail",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./dist/demo" }
+}
