@@ -18,6 +18,8 @@ node dist/bin.js serve path/to/your/project
 
 Then open the address it prints (`http://127.0.0.1:4173` by default).
 
+If you can, install the dependencies of the project you want to read first. calltrail reads it without them too, but the types in packages say what their functions return, so with them fewer calls stay unresolved.
+
 Other commands:
 
 ```sh
