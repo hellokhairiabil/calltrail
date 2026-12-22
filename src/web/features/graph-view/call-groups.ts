@@ -32,7 +32,7 @@ export interface CallerRow {
   lines: number[];
 }
 
-const KIND_ORDER: EdgeKind[] = ['call', 'new', 'callback'];
+const KIND_ORDER: EdgeKind[] = ['call', 'new', 'render', 'callback'];
 
 function ascending(a: number, b: number): number {
   return a - b;

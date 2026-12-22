@@ -66,6 +66,11 @@ describe('groupEdges', () => {
     expect(mixed.resolved[0]).toMatchObject({ byReference: false, kinds: ['call', 'callback'] });
   });
 
+  it('lists the kinds of a row in a fixed order, not in the order of the source', () => {
+    const groups = groupEdges([edge({ kind: 'callback' }), edge({ kind: 'render' }), edge({ kind: 'new' }), edge({ kind: 'call' })], lookup);
+    expect(groups.unresolved[0]?.kinds).toEqual(['call', 'new', 'render', 'callback']);
+  });
+
   it('does not merge unresolved callees that are written differently', () => {
     const groups = groupEdges([edge({ callee: 'a()' }), edge({ callee: 'b()' }), edge({ callee: 'a()', line: 2 })], lookup);
     expect(groups.unresolved.map((r) => [r.label, r.count])).toEqual([
