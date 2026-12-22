@@ -32,6 +32,13 @@ describe('tokenize', () => {
     expect(tokens.at(-1)?.text).toBe('; z');
   });
 
+  it('takes the first line of a script for a comment', () => {
+    expect(kinds('#!/usr/bin/env node\nrun();')).toEqual([
+      ['comment', '#!/usr/bin/env node'],
+      ['plain', 'run();'],
+    ]);
+  });
+
   it('reads the code inside a template like any other code', () => {
     const template = '`${ /* } ` */ text.replace(/[`}]/g, "}") }`';
     expect(tokenize(`x = ${template}; y`)).toEqual([

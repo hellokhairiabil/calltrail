@@ -75,6 +75,7 @@ describe('as, satisfies, is, of and from', () => {
     ["import * as a from 'b'; export * from 'c'", ['import', 'as', 'from', 'export', 'from']],
     ["import type from 'a'", ['import', 'from']],
     ['for (const a of b); for (const { a } of b); for (const [a] of b);', ['for', 'const', 'of', 'for', 'const', 'of', 'for', 'const', 'of']],
+    ['for (const [a]of(b)); for await (a\n  of /* c */ d);', ['for', 'const', 'of', 'for', 'await', 'of']],
     ['(a): a is B => c; (): this is B => c', ['is', 'this', 'is']],
   ])('are keywords between two values in %s', (source, expected) => {
     expect(keywordsIn(source)).toEqual(expected);
@@ -147,6 +148,8 @@ describe('a word in front of parentheses', () => {
     ['a() {}\n  catch(b) {}\n  finally(c) {}\n  if(d): e {}', []],
     ['catch<T>(a: T) {}', []],
     ['with(a: number, b: c) {}\n  return(d?: e): Promise<f> {}\n  throw(g): h[] {}', []],
+    ['for() {}; for(a) {}; for(b, c = {}) {}; for(d?: e) {}', []],
+    ['import(a) { return this.b }; export(c) { if (d) {} }', ['return', 'this', 'if']],
     ['async delete(a) {}; static new(b) {}; public import(c: d): e {}', ['async', 'static', 'public']],
   ])('is the name of a method in %s', (source, others) => {
     expect(keywordsIn(source)).toEqual(others);

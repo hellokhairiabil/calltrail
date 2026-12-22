@@ -55,8 +55,11 @@ function headOf(previous: Previous | undefined, close: CodeFrame['close']): Prev
 
 function closeBracket(scanner: Scanner, close: CodeFrame['close']): void {
   const { source, at, frames } = scanner;
-  const head = popBracket(frames, close)?.head;
-  if (close === ')' && head && isMethodName(head, source, at + 1)) head.token.type = 'plain';
+  let head = popBracket(frames, close)?.head;
+  if (close === ')' && head && isMethodName(head, source, at + 1)) {
+    head.token.type = 'plain';
+    head = undefined;
+  }
   const startsStatement = close === ')' && head !== undefined && STATEMENT_HEADS.has(head.token.text);
   take(scanner, 'plain', at + 1, { head, isValue: !startsStatement });
 }

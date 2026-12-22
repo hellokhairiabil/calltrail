@@ -1,5 +1,5 @@
 import { matchAt } from './literals.js';
-import type { Previous, Scanner } from './scanner.js';
+import type { CodeFrame, Previous, Scanner } from './scanner.js';
 
 /** Keywords wherever they are not the name of a member. */
 const RESERVED = new Set([
@@ -33,8 +33,8 @@ const IN_FRONT_OF_SIGNATURE = new Set(['new', 'return', 'yield']);
 /** Keywords that "<" follows only if they are the name of a method, as in `delete<T>(a: T) {}`. */
 const NEVER_IN_FRONT_OF_ANGLE = new Set(['delete', 'export', 'for', 'if', 'import', 'switch', 'while', 'with']);
 
-/** Keywords only right behind a value or a type, where no name can stand: `a as B`, `for (const a of b)`. */
-const BEHIND_VALUE = new Set(['as', 'from', 'is', 'of', 'satisfies']);
+/** Keywords only right behind a value or a type, where no name can stand: `a as B`, `import a from 'b'`. */
+const BEHIND_VALUE = new Set(['as', 'from', 'is', 'satisfies']);
 
 /** What makes any word behind it a name: `a.b`, `a?.b`, `#b`, `@b`. */
 const BEFORE_NAME = new Set(['.', '?.', '#', '@']);
@@ -46,6 +46,8 @@ const COLON = /\s*[?!]?:/y;
 /** What follows the name of a field: `a = 1`, but not `a == 1` or `a => 1`. */
 const EQUALS = /\s*=(?![=>])/y;
 const ANGLE = /\s*</y;
+/** Parameters where a loop would have a declaration or a ";". */
+const PARAMETERS = /\s*\(\s*(?:[\w$]+\s*\??\s*[:,)]|\))/y;
 /** What follows the keywords between two values. An operator or a "." shows that the word is a value itself. */
 const SECOND_VALUE = /\s+(?![.,;:=?)\]}+*/%>&!])|["'`[{]/y;
 const AFTER_PARENTHESES = /\s*(?:=>|[{:])/y;
@@ -76,13 +78,15 @@ export function isKeyword(scanner: Scanner, word: string): boolean {
   const { source, at, previous } = scanner;
   if (previous && (BEFORE_NAME.has(previous.token.text) || isKeywordToken(previous, 'function'))) return false;
   const follows = (pattern: RegExp | undefined): boolean => pattern !== undefined && matchAt(pattern, source, at + word.length) !== null;
+  if (word === 'of') return previous?.isValue === true && isIn(scanner, ')', 'for', 'await');
   if (BEHIND_VALUE.has(word)) return isBehindValue(scanner) && follows(word === 'from' ? QUOTE : SECOND_VALUE);
   if (IN_FRONT_OF_NAME.has(word)) return follows(NAME) || follows(OTHER_THAN_NAME.get(word));
-  if (!RESERVED.has(word) || isInSpecifiers(scanner)) return false;
+  // The braces of an import or export hold names only.
+  if (!RESERVED.has(word) || isIn(scanner, '}', 'import', 'export', 'type')) return false;
   // Anywhere else it is a name, as in `{ default: a }`.
-  if (word === 'default') return isKeywordToken(previous, 'export') || (isInSwitch(scanner) && follows(COLON));
+  if (word === 'default') return isKeywordToken(previous, 'export') || (isIn(scanner, '}', 'switch') && follows(COLON));
   if (word === 'catch' || word === 'finally') return isBehindTry(previous);
-  if (NEVER_IN_FRONT_OF_ANGLE.has(word) && follows(ANGLE)) return false;
+  if ((NEVER_IN_FRONT_OF_ANGLE.has(word) && follows(ANGLE)) || (word === 'for' && follows(PARAMETERS))) return false;
   // `export = a` is how TypeScript writes `module.exports = a`.
   return !(canStartMember(scanner) && (follows(COLON) || (follows(EQUALS) && word !== 'export')));
 }
@@ -107,16 +111,11 @@ function isBehindValue({ source, at, previous }: Scanner): boolean {
   return previous.isValue || previous.token.text === '*';
 }
 
-/** The keyword in front of the braces around the cursor, if there are any. */
-function headOfBraces({ frames }: Scanner): string | undefined {
+/** Whether the innermost bracket around the cursor ends with `close` and has one of these keywords in front. */
+function isIn({ frames }: Scanner, close: CodeFrame['close'], ...heads: string[]): boolean {
   const frame = frames[frames.length - 1];
-  return frame?.kind === 'code' && frame.close === '}' ? frame.head?.token.text : undefined;
+  return frame?.kind === 'code' && frame.close === close && heads.includes(frame.head?.token.text ?? '');
 }
-
-const isInSwitch = (scanner: Scanner): boolean => headOfBraces(scanner) === 'switch';
-
-/** Whether the cursor is in the braces of `import { … }`, `export { … }` or `import type { … }`, which hold names only. */
-const isInSpecifiers = (scanner: Scanner): boolean => ['import', 'export', 'type'].includes(headOfBraces(scanner) ?? '');
 
 const isBehindTry = (previous: Previous | undefined): boolean =>
   previous?.token.text === '}' && (previous.head?.token.text === 'try' || previous.head?.token.text === 'catch');

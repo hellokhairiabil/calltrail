@@ -20,16 +20,17 @@ export function numberEnd(source: string, start: number): number {
   return start + (matchAt(NUMBER, source, start)?.length ?? 0);
 }
 
+/** The "#!" that names the program in the first line of a script counts as well. */
 export function startsComment(source: string, start: number): boolean {
-  return source.startsWith('//', start) || source.startsWith('/*', start);
+  return source.startsWith('//', start) || source.startsWith('/*', start) || (start === 0 && source.startsWith('#!'));
 }
 
 /** End index of the comment at `start`. A block comment that is never closed runs to the end. */
 export function commentEnd(source: string, start: number): number {
-  const isLine = source[start + 1] === '/';
-  const close = source.indexOf(isLine ? '\n' : '*/', start + 2);
+  const isBlock = source[start + 1] === '*';
+  const close = source.indexOf(isBlock ? '*/' : '\n', start + 2);
   if (close === -1) return source.length;
-  return isLine ? close : close + 2;
+  return isBlock ? close + 2 : close;
 }
 
 /** End index of a quoted string starting at `start`. An unterminated string ends at the line break. */
