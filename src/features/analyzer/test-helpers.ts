@@ -1,5 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Edge, Graph } from '../graph/index.js';
+import { analyze } from './analyze.js';
+import type { AnalyzeOptions } from './analyze.js';
 
 /** Absolute path of a fixture project under `__fixtures__`. */
 export const fixture = (name: string): string =>
@@ -21,3 +26,25 @@ export const unresolved = (g: Graph, from: string): string[] =>
 
 export const external = (g: Graph, from: string): Edge[] =>
   g.edges.filter((e) => e.from === from && e.resolution === 'external');
+
+/** Analyses a throwaway project written as file name to source text, so a test shows its whole program. */
+export function analyzeFiles(files: Record<string, string>, options?: AnalyzeOptions): Graph {
+  const dir = mkdtempSync(path.join(tmpdir(), 'calltrail-inline-'));
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      const target = path.join(dir, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, text);
+    }
+    return analyze(dir, options);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Everything `from` calls, as sorted `callee -> target` strings, or how the call failed to resolve. */
+export const outcomes = (g: Graph, from: string): string[] =>
+  g.edges
+    .filter((e) => e.from === from)
+    .map((e) => `${e.callee} -> ${e.to ?? e.resolution}`)
+    .sort();
