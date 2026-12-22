@@ -18,4 +18,4 @@ The code is organised by feature. Each feature is one folder with its own code, 
 
 ## Honest limits
 
-JavaScript is dynamic, so the graph is an approximation. A call that cannot be resolved with confidence is marked as unresolved and is never guessed. Computed calls such as `handlers[key]()`, function values held in variables and parameters, and members of an `any`-typed receiver all stay unresolved.
+JavaScript is dynamic, so the graph is an approximation. A call is linked only when its target is certain, and marked as unresolved otherwise. Computed calls such as `handlers[key]()`, functions that arrive as a parameter, a prop or a context value, variables that can hold one of several functions, methods of an interface, and members of a value of type `any` all stay unresolved. The README lists the known gaps.
