@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { Project, ts } from 'ts-morph';
 import type { SourceFile } from 'ts-morph';
+import { resolveByNearestConfig } from './module-resolution.js';
 import { toPosix } from './paths.js';
 
 export interface LoadOptions {
@@ -70,6 +71,7 @@ export function loadProject(rootDir: string, options: LoadOptions = {}): LoadedP
 
   const project = new Project({
     skipAddingFilesFromTsConfig: true,
+    resolutionHost: resolveByNearestConfig,
     compilerOptions: {
       allowJs: true,
       checkJs: false,

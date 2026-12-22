@@ -27,8 +27,11 @@ export const unresolved = (g: Graph, from: string): string[] =>
 export const external = (g: Graph, from: string): Edge[] =>
   g.edges.filter((e) => e.from === from && e.resolution === 'external');
 
-/** Analyses a throwaway project written as file name to source text, so a test shows its whole program. */
-export function analyzeFiles(files: Record<string, string>, options?: AnalyzeOptions): Graph {
+/**
+ * Analyses a throwaway project written as file name to source text, so a test shows its whole program.
+ * `folder` analyses only that part of it.
+ */
+export function analyzeFiles(files: Record<string, string>, options?: AnalyzeOptions, folder = '.'): Graph {
   const dir = mkdtempSync(path.join(tmpdir(), 'calltrail-inline-'));
   try {
     for (const [file, text] of Object.entries(files)) {
@@ -36,7 +39,7 @@ export function analyzeFiles(files: Record<string, string>, options?: AnalyzeOpt
       mkdirSync(path.dirname(target), { recursive: true });
       writeFileSync(target, text);
     }
-    return analyze(dir, options);
+    return analyze(path.join(dir, folder), options);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
