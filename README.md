@@ -91,7 +91,7 @@ A few things can make a link wrong, because calltrail does not notice them:
 - An export that is assigned in two places, and a plain script whose function is named like a browser global, such as `open`.
 - JavaScript with a handwritten `.d.ts` next to it. Calls into it are listed as outside the project.
 
-Speed is bounded by the TypeScript checker, which does most of the work. On a laptop-class machine with two cores, the 142 files of the `express` repository take about 4 seconds with tests and about 1 second without them. The graph is computed once, when `serve` starts.
+Speed is bounded by the TypeScript checker, which does most of the work. On a laptop-class machine with two cores, the 142 files of the `express` repository take about 5 seconds with tests and about 2 seconds without them. The graph is computed once, when `serve` starts.
 
 ## How it is built
 
