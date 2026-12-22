@@ -49,8 +49,8 @@ describe('filters', () => {
   it('hides module symbols from callers and search but nothing else', () => {
     const on = setFilter(defaultFilters, 'hideModules', true);
     const callers: CallerRow[] = [
-      { symbol: sym('<module>', 'module'), count: 1, lines: [1] },
-      { symbol: sym('f', 'function'), count: 1, lines: [2] },
+      { symbol: sym('<module>', 'module'), count: 1, lines: [1], kinds: ['call'] },
+      { symbol: sym('f', 'function'), count: 1, lines: [2], kinds: ['call'] },
     ];
     expect(filterCallers(callers, on).map((c) => c.symbol.name)).toEqual(['f']);
     expect(filterSymbols([sym('<module>', 'module'), sym('f', 'function')], on).map((s) => s.name)).toEqual(['f']);

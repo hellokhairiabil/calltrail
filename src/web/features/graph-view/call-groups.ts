@@ -26,17 +26,23 @@ export interface CallGroups {
   external: CallRow[];
 }
 
-/** A symbol that calls the current one, with the lines of its calls. */
+/** A symbol that uses the current one, with the lines where it does. */
 export interface CallerRow {
   symbol: SymbolInfo;
   count: number;
   lines: number[];
+  /** Distinct edge kinds, in a fixed order. */
+  kinds: EdgeKind[];
 }
 
 const KIND_ORDER: EdgeKind[] = ['call', 'new', 'render', 'callback'];
 
 function ascending(a: number, b: number): number {
   return a - b;
+}
+
+function byKind(a: EdgeKind, b: EdgeKind): number {
+  return KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b);
 }
 
 interface Accumulator {
@@ -100,7 +106,7 @@ export function groupEdges(edges: readonly Edge[], lookup: (id: string) => Symbo
   for (const entry of ordered) {
     const { row } = entry;
     row.lines.sort(ascending);
-    row.kinds.sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b));
+    row.kinds.sort(byKind);
     groups[row.resolution].push({ ...row, label: labelOf(entry) });
   }
   return groups;
@@ -114,14 +120,18 @@ export function groupCallers(edges: readonly Edge[], lookup: (id: string) => Sym
     if (!symbol) continue;
     let row = rows.get(symbol.id);
     if (!row) {
-      row = { symbol, count: 0, lines: [] };
+      row = { symbol, count: 0, lines: [], kinds: [] };
       rows.set(symbol.id, row);
     }
     row.count += 1;
     if (!row.lines.includes(edge.line)) row.lines.push(edge.line);
+    if (!row.kinds.includes(edge.kind)) row.kinds.push(edge.kind);
   }
   const result = [...rows.values()];
-  for (const row of result) row.lines.sort(ascending);
+  for (const row of result) {
+    row.lines.sort(ascending);
+    row.kinds.sort(byKind);
+  }
   return result.sort(
     (a, b) => a.symbol.file.localeCompare(b.symbol.file) || a.symbol.line - b.symbol.line || a.symbol.id.localeCompare(b.symbol.id),
   );

@@ -163,4 +163,17 @@ describe('groupCallers', () => {
       ['c.js#other', 2, [10, 12]],
     ]);
   });
+
+  it('says in which ways each caller uses the symbol', () => {
+    const rows = groupCallers(
+      [
+        edge({ from: 'b.js#helper', to: 'a.js#main', resolution: 'resolved', kind: 'callback', line: 2 }),
+        edge({ from: 'b.js#helper', to: 'a.js#main', resolution: 'resolved', kind: 'render', line: 3 }),
+        edge({ from: 'b.js#helper', to: 'a.js#main', resolution: 'resolved', kind: 'render', line: 4 }),
+        edge({ from: 'c.js#other', to: 'a.js#main', resolution: 'resolved', kind: 'call', line: 10 }),
+      ],
+      lookup,
+    );
+    expect(rows.map((r) => r.kinds)).toEqual([['render', 'callback'], ['call']]);
+  });
 });
