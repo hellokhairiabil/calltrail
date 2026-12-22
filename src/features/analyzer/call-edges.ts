@@ -4,7 +4,7 @@ import type { Edge, EdgeKind, SymbolInfo } from '../graph/index.js';
 import { relativePosix } from './paths.js';
 import type { Resolver } from './call-resolution.js';
 import type { SymbolIndex } from './symbol-index.js';
-import { isDynamicImport, loadedModule } from './syntax.js';
+import { isDynamicImport, isFunctionLiteral, loadedModule, unwrap } from './syntax.js';
 
 const MAX_CALLEE_TEXT = 80;
 
@@ -13,6 +13,13 @@ const truncate = (s: string): string =>
 
 /** `require('x')` and `import('x')` load modules, they are not calls worth tracing. */
 const isModuleLoad = (node: Node): boolean => Node.isCallExpression(node) && (isDynamicImport(node) || loadedModule(node) !== undefined);
+
+/** `(() => { … })()` and `(function () { … }).call(this)` run a function right where it is written. */
+const isRunInPlace = (callee: Node): boolean => {
+  const target = unwrap(callee);
+  const isInvoker = Node.isPropertyAccessExpression(target) && (target.getName() === 'call' || target.getName() === 'apply');
+  return isFunctionLiteral(isInvoker ? unwrap(target.getExpression()) : target);
+};
 
 /** Walks every file and records one edge per call site, plus callbacks passed by reference. */
 export function collectEdges(
@@ -35,9 +42,11 @@ export function collectEdges(
     const kind: EdgeKind = Node.isNewExpression(node) ? 'new' : 'call';
     const callee = truncate(expr.getText());
 
-    const target = resolver.resolve(expr, kind);
-    const to = target.resolution === 'resolved' ? target.symbol.id : null;
-    edges.push({ from: from.id, to, callee, kind, resolution: target.resolution, file, line });
+    if (!isRunInPlace(expr)) {
+      const target = resolver.resolve(expr, kind);
+      const to = target.resolution === 'resolved' ? target.symbol.id : null;
+      edges.push({ from: from.id, to, callee, kind, resolution: target.resolution, file, line });
+    }
 
     // Functions passed by reference (`list.map(normalize)`) are calls in spirit.
     for (const arg of node.getArguments()) {
