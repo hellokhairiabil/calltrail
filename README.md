@@ -18,7 +18,7 @@ node dist/bin.js serve path/to/your/project
 
 Then open the address it prints (`http://127.0.0.1:4173` by default).
 
-If you can, install the dependencies of that project first. calltrail works without them too, but the types in a package say what its functions return, so fewer calls stay unresolved.
+If you can, install the dependencies of that project first. calltrail works without them too, but the types in a package say what its functions return, so with them fewer calls stay unresolved.
 
 Other commands:
 
