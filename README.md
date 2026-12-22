@@ -44,13 +44,13 @@ node dist/bin.js --help
 ## Using it
 
 - Press `/` to search for a function, component, class or method. Results are ranked by name, then by path.
-- Functions go by the name the code uses for them: `api.users.load` for one in a top-level object, `Row` for `const Row = memo(() => …)`, and `default` for a default export without a name.
+- Functions go by the name they are used by: `api.users.load` for one in a top-level object, `Row` for `const Row = memo(() => …)`, and `default` for a default export without a name.
 - Click a call, or move with the arrow keys and press `Enter` or `→`, to open it as the next panel. Panels to its right are replaced.
 - A component that is rendered is listed as its tag, `<Card>`. A function that is only handed over, as in `onClick={save}` or `list.map(format)`, is marked "by reference".
 - **Used by** lists who calls, renders or hands over the current function. Picking one walks the trail up a step.
 - `←` or `Backspace` closes the last panel. `Esc` leaves the search box.
 - Hovering a call highlights the lines in the source where it happens.
-- The filters at the top hide calls to code outside the project, calls that could not be resolved, functions only passed by reference, and `<module>` entries, which stand for the code a file runs outside any function. Filters only change what lists show.
+- The filters at the top hide calls to code outside the project, calls that could not be resolved, functions only passed by reference, and `<module>`, the code a file runs outside any function. Filters only change what lists show.
 - The open trail lives in the URL, so a reload or a shared link brings it back.
 
 ## What it shows, and what it will not guess
