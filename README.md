@@ -62,6 +62,8 @@ Every call is one of three things, and the app says which:
 
 A component used as JSX, `<Card />`, is followed like a call, and a class component leads to its `render` method. HTML elements and custom elements are left out. A function that is handed over is only listed when it is clear which one it is, so passing on a prop is not.
 
+A value is followed through names, objects, destructuring, `await`, `bind` and functions that can only return one thing. After `const { open } = useDialog()`, the call `open()` leads to the `open` inside `useDialog`.
+
 A project written without type information resolves fewer method calls than a typed one. That is a limit of static analysis, not a bug.
 
 ### Known gaps
