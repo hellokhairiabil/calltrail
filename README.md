@@ -46,7 +46,7 @@ node dist/bin.js --help
 - Press `/` to search for a function, component, class or method. Results are ranked by name, then by path.
 - Functions go by the name they are used by: `api.users.load` for one in a top-level object, `Row` for `const Row = memo(() => …)`, and `default` for a default export without a name.
 - Click a call, or move with the arrow keys and press `Enter` or `→`, to open it as the next panel. Panels to its right are replaced.
-- A component that is rendered is listed as its tag, `<Card>`. A function that is only handed over, as in `onClick={save}` or `list.map(format)`, is marked "by reference".
+- A component that is rendered is listed as its tag, `<Card>`. A function that is only handed over, as in `onClick={save}`, `list.map(format)` or `return { open }`, is marked "by reference".
 - **Used by** lists who calls, renders or hands over the current function. Picking one walks the trail up a step.
 - `←` or `Backspace` closes the last panel. `Esc` leaves the search box.
 - Hovering a call highlights the lines in the source where it happens.
