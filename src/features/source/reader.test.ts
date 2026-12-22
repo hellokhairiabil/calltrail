@@ -105,7 +105,8 @@ describe('source reader on a doctored graph', () => {
     expect(await readOf(symbol('big.js'))).toEqual({ ok: false, reason: 'unreadable' });
   });
 
-  it.skipIf(process.getuid?.() === 0)('reports a file without read permission as unreadable', async () => {
+  // Root reads anything, and Windows chmod cannot remove read permission.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('reports a file without read permission as unreadable', async () => {
     expect(await readOf(symbol('locked.js'))).toEqual({ ok: false, reason: 'unreadable' });
   });
 
