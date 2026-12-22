@@ -52,9 +52,9 @@ const isTypeScript = (node: Node): boolean => /\.[cm]?tsx?$/.test(node.getSource
 
 export function createResolver(files: SourceFile[], index: SymbolIndex, root: string): Resolver {
   const writes = trackWrites(files);
-  const tracer = createValueTracer(writes, (node) => index.byBody.has(node));
-  const classes = indexClassHierarchy(files);
   const outside = createOutsideCode(root, writes, readPackages(files.map((sf) => sf.getFilePath())));
+  const tracer = createValueTracer(writes, outside, (node) => index.byBody.has(node));
+  const classes = indexClassHierarchy(files);
 
   /**
    * The symbol whose code runs when a known value is used. `new Foo()` lands on an explicit constructor and
@@ -110,12 +110,13 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
       if (known) return { resolution: 'resolved', symbol: known };
       // The function is known, but it is outside or, like one inside a local object, no entry of its own.
       if (isFunctionNode(value)) return outside.contains(value) ? EXTERNAL : UNRESOLVED;
+      if (value && outside.names(value)) return EXTERNAL;
 
       const name = nameOf(callee);
       const symbol = name && symbolOf(name);
-      if (!symbol || symbol.getDeclarations().length === 0) return outside.isPackageExport(callee) ? EXTERNAL : UNRESOLVED;
+      if (!symbol) return UNRESOLVED;
       if (outside.makesFunction(callee)) return EXTERNAL;
-      if (!Node.isPropertyAccessExpression(callee)) return outside.declares(symbol) ? EXTERNAL : UNRESOLVED;
+      if (!Node.isPropertyAccessExpression(callee)) return UNRESOLVED;
 
       const receiver = callee.getExpression();
       if (outside.declares(symbol)) {

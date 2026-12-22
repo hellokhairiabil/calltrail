@@ -136,3 +136,14 @@ describe('global types that packages install', () => {
     expect(outcomes(analyzeFiles({ ...installed('apps/web/'), 'apps/web/a.ts': SOURCE }), 'apps/web/a.ts#user')).toEqual(KNOWN);
   });
 });
+
+describe('an object that holds components of a library', () => {
+  it('leads outside the project', () => {
+    const graph = analyzeFiles({
+      'package.json': JSON.stringify({ dependencies: { icons: '1' } }),
+      'icons.ts': "import { Loader, type Icon } from 'icons';\nexport const Icons = { spinner: Loader, own: () => null };\nexport const same = Loader;",
+      'use.tsx': "import { Icons, same as Same } from './icons';\nexport function Page() { return <><Icons.spinner /><Icons.own /><Same /></>; }",
+    });
+    expect(outcomes(graph, 'use.tsx#Page')).toEqual(['Icons.own -> icons.ts#Icons.own', 'Icons.spinner -> external', 'Same -> external']);
+  });
+});

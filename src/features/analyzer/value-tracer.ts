@@ -1,5 +1,6 @@
 import { Node, SyntaxKind } from 'ts-morph';
 import type { BindingElement, CallExpression, ObjectLiteralExpression, PropertyAccessExpression, Symbol } from 'ts-morph';
+import type { OutsideCode } from './outside-code.js';
 import { isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap } from './syntax.js';
 import type { FunctionNode } from './syntax.js';
 import type { Writes } from './writes.js';
@@ -7,7 +8,7 @@ import type { Writes } from './writes.js';
 export interface ValueTracer {
   /**
    * The one function, class, object, array or module an expression can evaluate to, or undefined when
-   * the code allows more than one. It follows names, object members, destructuring and functions with a
+   * the code allows more than one. For something outside the project it is the name that leads there. It follows names, object members, destructuring and functions with a
    * single result. It never asks for a type: TypeScript gives `c ? f1 : f2` the type of `f1` when both
    * have the same shape, which would turn a guess into a fact.
    */
@@ -80,7 +81,7 @@ function isUsedAsWritten(object: Node): boolean {
   );
 }
 
-export function createValueTracer(writes: Writes, isSymbolBody: (node: Node) => boolean): ValueTracer {
+export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'names'>, isSymbolBody: (node: Node) => boolean): ValueTracer {
   const known = new Map<Node, Node | undefined>();
 
   const valueOf = (expression: Node): Node | undefined => {
@@ -93,7 +94,7 @@ export function createValueTracer(writes: Writes, isSymbolBody: (node: Node) => 
   };
 
   const trace = (node: Node): Node | undefined => {
-    if (isSymbolBody(node) || isLiteralValue(node)) return node;
+    if (isSymbolBody(node) || isLiteralValue(node) || outside.names(node)) return node;
     if (Node.isIdentifier(node)) {
       const symbol = symbolOf(node);
       return symbol && valueOfSymbol(symbol);

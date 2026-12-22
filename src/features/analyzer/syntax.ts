@@ -32,6 +32,13 @@ export function wrapperOf(node: Node): Node | undefined {
   return outer;
 }
 
+/** The value a variable starts with. For `const { a: [b] } = x`, that of `b` is `x`. */
+export function initializerOf(declaration: Node): Node | undefined {
+  let node = declaration;
+  while (Node.isBindingElement(node)) node = node.getParent().getParent();
+  return Node.isVariableDeclaration(node) ? node.getInitializer() : undefined;
+}
+
 /** The symbol a name stands for, with imports and re-exports followed to where it is declared. */
 export function symbolOf(name: Node): Symbol | undefined {
   const symbol = name.getSymbol();
