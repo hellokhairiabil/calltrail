@@ -10,12 +10,28 @@ const NAME_PART = '[A-Za-z_$\\u0080-\\uFFFF][\\w$\\u0080-\\uFFFF-]*';
 /** `div`, `my-tag`, `svg:rect`, `Card.Header`. */
 const NAME = new RegExp(`${NAME_PART}(?:[.:]${NAME_PART})*`, 'y');
 
+/** What follows the first type parameter of a function but not the name of a tag, unless it is an attribute called `extends`. */
+const AFTER_TYPE_PARAMETER = /\s*[,=]|\s+extends\s+(?![\s=/>])/y;
+
 const TEXT = /[^<{]*/y;
 
 /** Whether the code at the cursor is a tag. Behind a value "<" compares or opens type arguments, as in `a < b`. */
 export function startsTag({ source, jsx, at, previous }: Scanner): boolean {
   if (!jsx || matchAt(TAG_START, source, at) === null) return false;
-  return source[at + 1] === '/' || (canStartValue(previous) && previous?.token.text !== '<');
+  if (source[at + 1] === '/') return true;
+  return canStartValue(previous) && previous?.token.text !== '<' && !startsTypeParameters(source, at);
+}
+
+/**
+ * Whether the "<" at `at` opens the type parameters of a function, as in `<T,>(x: T) => x`. Those of a function type,
+ * as in `<T>(x: T) => T`, look just like a tag, except that no tag closes them.
+ */
+function startsTypeParameters(source: string, at: number): boolean {
+  const name = matchAt(NAME, source, at + 1);
+  if (name === null) return false;
+  const end = at + 1 + name.length;
+  if (name === 'const' || matchAt(AFTER_TYPE_PARAMETER, source, end) !== null) return true;
+  return source.startsWith('>(', end) && !source.includes(`</${name}>`, end);
 }
 
 export function openTag(scanner: Scanner): void {
@@ -38,6 +54,7 @@ export function readTag(scanner: Scanner, tag: TagFrame): void {
   else if (char === '{') enterCode(scanner, at + 1, '}');
   else if (char === '>' || source.startsWith('/>', at)) closeTag(scanner, tag);
   else if (previous?.token.text === '=' && matchAt(TAG_START, source, at) !== null) openTag(scanner);
+  else if (char === '<' && previous?.token.type === 'tag') enterCode(scanner, at + 1, '>');
   else take(scanner, 'plain', at + 1);
 }
 

@@ -4,7 +4,8 @@ import { endsValue } from './values.js';
 /** Code up to a closing bracket, which is one of the code itself or the end of `${…}` in a template or `{…}` in JSX. */
 export interface CodeFrame {
   readonly kind: 'code';
-  readonly close: ')' | ']' | '}';
+  /** A ">" ends the type arguments of a component, as in `<Select<Option> …>`. */
+  readonly close: ')' | ']' | '}' | '>';
   /** The keyword in front of the opening bracket, such as the `if` of `if (`. */
   readonly head?: Token | undefined;
 }

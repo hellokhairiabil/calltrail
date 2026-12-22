@@ -24,8 +24,10 @@ const LONG_SIGN = /=>|\+\+|--|\.{3}|\?\.(?!\d)/y;
 
 /** Reads the next piece of code. */
 export function readCode(scanner: Scanner): void {
-  const { source, at, previous } = scanner;
+  const { source, at, frames, previous } = scanner;
   const char = source[at] ?? '';
+  const frame = frames[frames.length - 1];
+  const inTypeArguments = frame?.kind === 'code' && frame.close === '>';
   if (startsComment(source, at)) take(scanner, 'comment', commentEnd(source, at));
   else if (char === '"' || char === "'") take(scanner, 'string', stringEnd(source, at));
   else if (char === '`') openTemplate(scanner);
@@ -33,6 +35,8 @@ export function readCode(scanner: Scanner): void {
   else if (startsTag(scanner)) openTag(scanner);
   else if (char === '(' || char === '[' || char === '{') openBracket(scanner, CLOSING[char]);
   else if (char === ')' || char === ']' || char === '}') closeBracket(scanner, char);
+  else if (char === '<' && inTypeArguments) openBracket(scanner, '>');
+  else if (char === '>' && inTypeArguments) closeBracket(scanner, '>');
   else if (char === '/') {
     const end = canStartValue(previous) ? regexEnd(source, at) : -1;
     take(scanner, end === -1 ? 'plain' : 'regex', end);

@@ -49,6 +49,60 @@ describe('JSX tags', () => {
   });
 });
 
+describe('a "<" in a file with JSX', () => {
+  it('opens a tag wherever a value can start', () => {
+    for (const before of ['return', 'export default', 'x =', '() =>', 'a &&', 'a ||', 'a ??', 'a ?', '{ b:', 'f(', '[a,', 'yield', 'case 1:', '']) {
+      expect(textsOf('tag', `${before} <Foo bar />`), before).toEqual(['Foo']);
+      expect(textsOf('tag', `${before} <Foo>it's</Foo>`), before).toEqual(['Foo', 'Foo']);
+    }
+  });
+
+  it.each([
+    'a < b',
+    'a <b && c> d',
+    'i++ <n',
+    'a() <b',
+    'a[0] <b',
+    'a! <b',
+    '1 <<b',
+    "useState<string>('')",
+    'Array<Foo>',
+    'new Map<string, Foo>()',
+    'x as Foo<Bar>',
+    'a?.<Foo>(b)',
+    'const f = <T,>(x: T) => x',
+    'const f = <T extends object>(x: T) => x',
+    'const f = <T = object>(x: T) => x',
+    'const f = async <T, U>(x: T): Promise<U> => x',
+    'const f = <const T extends object>(x: T) => x',
+    'function f<T>(this: Foo<T>) {}',
+    'class A<T> extends B<T> implements C<T> {}',
+    'type F = <T>(x: T) => T',
+    'type F = { a: <T>(x: T) => T; <T>(x: T): T; new <T>(x: T): T }',
+    'type F = A | <T>(x: T) => T',
+    'let x = y as <T>(x: T) => T',
+  ])('opens no tag in %s', (source) => {
+    expect(textsOf('tag', source)).toEqual([]);
+    expect(textsOf('string', `${source}; const s = 'x';`)).toContain("'x'");
+  });
+
+  it('opens a tag that only resembles type parameters', () => {
+    expect(textsOf('tag', '<T extends="a" />')).toEqual(['T']);
+    expect(textsOf('tag', '<T extends>it\'s</T>')).toEqual(['T', 'T']);
+    expect(textsOf('tag', "<b>(it's optional)</b>")).toEqual(['b', 'b']);
+  });
+
+  it('does not take the closing tag of another element for proof', () => {
+    expect(textsOf('tag', "type F = <T>(x: T) => T; const a = <Table>it's</Table>")).toEqual(['Table', 'Table']);
+  });
+
+  it('opens the type arguments of a component behind its name', () => {
+    const source = "<Select<Map<'a' | 'b', { c: () => void }>, () => void> title=\"d\">it's</Select>";
+    expect(textsOf('tag', source)).toEqual(['Select', 'Select']);
+    expect(textsOf('string', source)).toEqual(["'a'", "'b'", '"d"']);
+  });
+});
+
 describe('JSX attributes', () => {
   it('have plain names, whatever they are called', () => {
     expect(kinds('x = <input type="text" for=\'a\' data-in={1} xlink:href="b" default />')).toEqual([
