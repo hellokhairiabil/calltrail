@@ -7,7 +7,7 @@ import { openTemplate } from './template.js';
 import { canStartValue } from './values.js';
 
 /** Behind the parentheses of these a statement starts, so what follows is not an operator. */
-const STATEMENT_HEADS = new Set(['for', 'if', 'while', 'with']);
+const STATEMENT_HEADS = new Set(['for', 'if', 'while']);
 
 const CLOSING = { '(': ')', '[': ']', '{': '}' } as const;
 

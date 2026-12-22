@@ -37,9 +37,10 @@ describe('a reserved word as the name of a member', () => {
     expect(keywordsIn('private static delete = a; readonly in: b; public default?: c')).toEqual(['private', 'static', 'readonly', 'public']);
   });
 
-  it('is plain where a default export gets or had another name', () => {
-    expect(keywordsIn("import { default as a } from 'b'")).not.toContain('default');
-    expect(keywordsIn("export { a as default, default as b } from 'c'")).not.toContain('default');
+  it('is plain in the braces of an import or export', () => {
+    expect(keywordsIn("import { default as a, await as b } from 'c'")).toEqual(['import', 'as', 'as', 'from']);
+    expect(keywordsIn("export { a as default, default as b, c as void, do } from 'd'")).toEqual(['export', 'as', 'as', 'as', 'from']);
+    expect(keywordsIn('export default { a: void 0 }')).toEqual(['export', 'default', 'void']);
   });
 
   it('is a keyword in front of any other colon', () => {
@@ -81,6 +82,7 @@ describe('as, satisfies, is, of and from', () => {
 
   it.each([
     'as(a); is.a(b); of(c); from(d)',
+    'a > as.length && b > of; c > is + 1',
     'a = from - of; from += as; f(of, is)',
     'a * from; a ? as : of; () => of(b)',
     '({ as, is, of, from }) => from',
@@ -128,6 +130,7 @@ describe('a word that is only a keyword in front of a name', () => {
     ["import type from 'a'; import { get as b } from 'c'", ['import', 'from', 'import', 'as', 'from']],
     ['f(type as\n  | A)', ['as']],
     ['type * 2 + get / 2; a = out ? set : using', []],
+    ['function async<T>(a: T): b {} function keyof<T>(a: T) {} function type(a) {}; keyof(a)', ['function', 'function', 'function']],
   ])('is a name in %s', (source, others) => {
     expect(keywordsIn(source)).toEqual(others);
   });
@@ -143,19 +146,20 @@ describe('a word in front of parentheses', () => {
     ['a: { delete(b: c): d; for(e: string): f }', []],
     ['a() {}\n  catch(b) {}\n  finally(c) {}\n  if(d): e {}', []],
     ['catch<T>(a: T) {}', []],
+    ['with(a: number, b: c) {}\n  return(d?: e): Promise<f> {}\n  throw(g): h[] {}', []],
     ['async delete(a) {}; static new(b) {}; public import(c: d): e {}', ['async', 'static', 'public']],
   ])('is the name of a method in %s', (source, others) => {
     expect(keywordsIn(source)).toEqual(others);
   });
 
   it.each<[string, string[]]>([
-    ['if (a) {} for (;;) {} while (b) {} with (c) {} switch (d) {}', ['if', 'for', 'while', 'with', 'switch']],
+    ['if (a) {} for (;;) {} while (b) {} switch (c) {}', ['if', 'for', 'while', 'switch']],
     ['try {} catch (a) {} finally {}; try {}\ncatch {}\nfinally {}', ['try', 'catch', 'finally', 'try', 'catch', 'finally']],
     ['for await (const a of b) {}', ['for', 'await', 'const', 'of']],
     ['a = function (b: c): d {}; e = function <T>(f: T) {}', ['function', 'function']],
     ['class A extends (B) {}', ['class', 'extends']],
     ['delete (a.b);\nimport(c);\nsuper(d)\n  this.e', ['delete', 'import', 'super', 'this']],
-    ['return (a: b): c => d', ['return']],
+    ['return (a: b): c => { d }; return (e): { f: g } => h', ['return', 'return']],
     ['export default (a: b): c => d', ['export', 'default']],
     ["a ? import('b') : import('c')", ['import', 'import']],
     ['a: { new (b: c): d; new <T>(e: T): f }', ['new', 'new']],
