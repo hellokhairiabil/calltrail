@@ -1,5 +1,5 @@
 import { Node } from 'ts-morph';
-import type { Identifier, SourceFile, Symbol } from 'ts-morph';
+import type { Identifier, PropertyAccessExpression, SourceFile, Symbol } from 'ts-morph';
 import type { EdgeKind, SymbolInfo } from '../graph/index.js';
 import { indexClassHierarchy } from './class-hierarchy.js';
 import { createOutsideCode } from './outside-code.js';
@@ -43,6 +43,12 @@ const ownerOf = (declaration: Node | undefined): Symbol | undefined => {
   const owner = declaration.getExpression(); // `F.prototype.m = …`
   return Node.isPropertyAccessExpression(owner) ? symbolOf(owner.getExpression()) : undefined;
 };
+
+/** `f.call(x)` and `f.apply(x)` run `f`, unless a library object has a method of its own by that name. */
+const isInvoker = (callee: Node, member: Symbol | undefined): callee is PropertyAccessExpression =>
+  Node.isPropertyAccessExpression(callee) &&
+  /^(call|apply)$/.test(callee.getName()) &&
+  (member?.getDeclarations() ?? []).every((d) => /^(Callable|Newable)?Function$/.test(ownerOf(d)?.getName() ?? ''));
 
 /** True for `x` in `function f(x) {}` and in `function f({ a: [x] }) {}`. */
 const isParameter = (declaration: Node): boolean => {
@@ -110,6 +116,7 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
     const name = nameOf(callee);
     const symbol = name && symbolOf(name);
     if (value && outside.names(value)) return EXTERNAL;
+    if (use === 'call' && isInvoker(callee, symbol)) return resolve(callee.getExpression(), use);
     if (!symbol) return UNRESOLVED;
     if (outside.makesFunction(callee)) return EXTERNAL;
     if (!Node.isPropertyAccessExpression(callee)) return UNRESOLVED;

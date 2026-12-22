@@ -5,7 +5,7 @@ import { analyzeFiles, outcomes } from './test-helpers.js';
 const LIBRARY = {
   'node_modules/ui/package.json': JSON.stringify({ name: 'ui', version: '1.0.0', types: 'index.d.ts' }),
   'node_modules/ui/index.d.ts': `export interface Handlers { onClick?: () => void; onClose?(): void; onOpen: () => void }
-export interface Event { stop(): void }
+export interface Event { stop(): void; apply(x: number): void }
 export type Setter = (value: number) => void;
 export declare function useState(initial: number): [number, Setter];
 export declare function useRouter(): { push: (url: string) => void; back(): void };
@@ -31,7 +31,7 @@ describe('a function the caller hands over', () => {
   });
 
   it('is told apart from the methods a library object brings itself', () => {
-    expect(user('function user(e: ui.Event) { e.stop(); }')).toEqual(['e.stop -> external']);
+    expect(user('function user(e: ui.Event) { e.stop(); e.apply(1); }')).toEqual(['e.apply -> external', 'e.stop -> external']);
   });
 });
 
