@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitIntoLines, toLocalLines } from './lines.js';
 import { tokenize } from './tokenizer.js';
-import type { Token } from './tokenizer.js';
+import type { Token } from './tokens.js';
 
 const kinds = (source: string): [string, string][] =>
   tokenize(source)

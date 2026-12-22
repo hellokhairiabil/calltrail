@@ -1,9 +1,5 @@
-export type TokenType = 'plain' | 'comment' | 'string' | 'template' | 'number' | 'keyword' | 'regex';
-
-export interface Token {
-  type: TokenType;
-  text: string;
-}
+import { commentEnd, matchAt, numberEnd, regexEnd, startsComment, startsNumber, stringEnd, templateEnd } from './literals.js';
+import type { Token, TokenType } from './tokens.js';
 
 const KEYWORDS = new Set([
   'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do',
@@ -17,88 +13,6 @@ const REGEX_AFTER_KEYWORD = new Set(['return', 'typeof', 'instanceof', 'in', 'of
 const REGEX_AFTER_PUNCT = new Set([...'(,=:[!&|?{;+-*%<>~^']);
 
 const IDENT = /[A-Za-z_$\u0080-\uFFFF][\w$\u0080-\uFFFF]*/y;
-const NUMBER = /(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?)n?/y;
-
-function matchAt(pattern: RegExp, source: string, index: number): string | null {
-  pattern.lastIndex = index;
-  const found = pattern.exec(source);
-  return found ? found[0] : null;
-}
-
-function isDigit(char: string | undefined): boolean {
-  return char !== undefined && char >= '0' && char <= '9';
-}
-
-/** End index of a quoted string starting at `start`. An unterminated string ends at the line break. */
-function scanString(source: string, start: number): number {
-  const quote = source[start];
-  let i = start + 1;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '\\') i += 2;
-    else if (char === quote) return i + 1;
-    else if (char === '\n') return i;
-    else i += 1;
-  }
-  return source.length;
-}
-
-/** End index of a template literal starting at the backtick at `start`, including nested `${}` expressions. */
-function scanTemplate(source: string, start: number): number {
-  let i = start + 1;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '\\') i += 2;
-    else if (char === '`') return i + 1;
-    else if (char === '$' && source[i + 1] === '{') i = scanTemplateExpression(source, i + 2);
-    else i += 1;
-  }
-  return source.length;
-}
-
-function scanTemplateExpression(source: string, start: number): number {
-  let depth = 1;
-  let i = start;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '{') depth += 1;
-    else if (char === '}') {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    } else if (char === '`') {
-      i = scanTemplate(source, i);
-      continue;
-    } else if (char === "'" || char === '"') {
-      i = scanString(source, i);
-      continue;
-    }
-    i += 1;
-  }
-  return source.length;
-}
-
-/** End index of a regex literal at `start`, or -1 when the text does not look like one. */
-function scanRegex(source: string, start: number): number {
-  let i = start + 1;
-  let inClass = false;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '\n') return -1;
-    if (char === '\\') i += 2;
-    else if (char === '[') {
-      inClass = true;
-      i += 1;
-    } else if (char === ']') {
-      inClass = false;
-      i += 1;
-    } else if (char === '/' && !inClass) {
-      i += 1;
-      while (i < source.length && /[a-z]/i.test(source[i] ?? '')) i += 1;
-      return i;
-    } else i += 1;
-  }
-  return -1;
-}
 
 function regexAllowed(previous: Token | undefined): boolean {
   if (!previous) return true;
@@ -132,34 +46,25 @@ export function tokenize(source: string): Token[] {
   let i = 0;
   while (i < length) {
     const char = source[i] ?? '';
-    const next = source[i + 1];
     let end = i + 1;
     let type: TokenType = 'plain';
 
-    if (char === '/' && next === '/') {
-      const lineEnd = source.indexOf('\n', i);
-      end = lineEnd === -1 ? length : lineEnd;
-      type = 'comment';
-    } else if (char === '/' && next === '*') {
-      const close = source.indexOf('*/', i + 2);
-      end = close === -1 ? length : close + 2;
+    if (startsComment(source, i)) {
+      end = commentEnd(source, i);
       type = 'comment';
     } else if (char === '"' || char === "'") {
-      end = scanString(source, i);
+      end = stringEnd(source, i);
       type = 'string';
     } else if (char === '`') {
-      end = scanTemplate(source, i);
+      end = templateEnd(source, i);
       type = 'template';
-    } else if (isDigit(char) || (char === '.' && isDigit(next))) {
-      const found = matchAt(NUMBER, source, i);
-      if (found) {
-        end = i + found.length;
-        type = 'number';
-      }
+    } else if (startsNumber(source, i)) {
+      end = numberEnd(source, i);
+      type = 'number';
     } else if (char === '/' && regexAllowed(previous)) {
-      const regexEnd = scanRegex(source, i);
-      if (regexEnd > i) {
-        end = regexEnd;
+      const close = regexEnd(source, i);
+      if (close > i) {
+        end = close;
         type = 'regex';
       }
     } else {

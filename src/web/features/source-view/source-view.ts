@@ -2,7 +2,7 @@ import { clear, h } from '../../shared/dom.js';
 import { splitIntoLines } from './lines.js';
 import { changedLines } from './marks.js';
 import { tokenize } from './tokenizer.js';
-import type { Token } from './tokenizer.js';
+import type { Token } from './tokens.js';
 
 export interface SourceView {
   /** The scrollable element to put in a panel. */

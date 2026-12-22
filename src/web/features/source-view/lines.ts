@@ -1,4 +1,4 @@
-import type { Token } from './tokenizer.js';
+import type { Token } from './tokens.js';
 
 /**
  * Cuts tokens at every line break so each source line can be rendered on its own. Multi-line tokens, such as
