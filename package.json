@@ -1,6 +1,6 @@
 {
   "name": "calltrail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read JavaScript, TypeScript and React by following the calls, in stacked panels",
   "scripts": {
     "test": "vitest run",
