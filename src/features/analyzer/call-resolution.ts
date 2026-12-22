@@ -1,4 +1,4 @@
-import { Node } from 'ts-morph';
+import { Node, SyntaxKind, ts } from 'ts-morph';
 import type { Identifier, PropertyAccessExpression, SourceFile, Symbol } from 'ts-morph';
 import type { EdgeKind, SymbolInfo } from '../graph/index.js';
 import { indexClassHierarchy } from './class-hierarchy.js';
@@ -47,6 +47,18 @@ const isAssignedInstanceMember = (declaration: Node): boolean => {
   return Node.isThisExpression(owner) || (Node.isPropertyAccessExpression(owner) && owner.getName() === 'prototype');
 };
 
+const isTypeScript = (node: Node): boolean => /\.[cm]?tsx?$/.test(node.getSourceFile().getFilePath());
+
+/** True for code that only describes something defined elsewhere: `declare function f(): void`. */
+const isAmbient = (declaration: ts.Node): boolean => {
+  for (let node: ts.Node | undefined = declaration; node; node = node.parent) {
+    // On a class field `declare` only narrows the type, the value still comes from the parent class.
+    if (ts.isPropertyDeclaration(node) || !ts.canHaveModifiers(node)) continue;
+    if (ts.getModifiers(node)?.some((modifier) => modifier.kind === SyntaxKind.DeclareKeyword)) return true;
+  }
+  return false;
+};
+
 export function createResolver(files: SourceFile[], index: SymbolIndex, root: string): Resolver {
   const writes = trackWrites(files);
   const tracer = createValueTracer(writes, (node) => index.byBody.has(node));
@@ -69,18 +81,23 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
       declarations.every((declaration) => {
         const file = declaration.getSourceFile();
         const path = toPosix(file.fileName);
-        return file.isDeclarationFile || !path.startsWith(`${root}/`) || path.slice(root.length).includes('/node_modules/');
+        return file.isDeclarationFile || !path.startsWith(`${root}/`) || path.slice(root.length).includes('/node_modules/') || isAmbient(declaration);
       })
     );
   };
 
   /**
-   * The type of a parameter, or of a variable that is assigned again, is only what TypeScript inferred
-   * from one place. Another call may pass something else.
+   * True when the type of a receiver is only what TypeScript inferred from one place, so another call or
+   * assignment may bring something else. In a TypeScript file the compiler holds every call to the type of
+   * a parameter, which leaves the variables that are assigned again without declaring a type.
    */
   const isInferred = (receiver: Node): boolean => {
     const symbol = receiverRoot(receiver)?.getSymbol();
-    return (symbol?.getDeclarations() ?? []).some((d) => isParameter(d) || (Node.isVariableDeclaration(d) && writes.isRewritten(symbol!, d)));
+    const checked = isTypeScript(receiver);
+    return (symbol?.getDeclarations() ?? []).some((d) => {
+      if (isParameter(d)) return !checked;
+      return Node.isVariableDeclaration(d) && !(checked && d.getTypeNode()) && writes.isRewritten(symbol!, d);
+    });
   };
 
   /** False when the receiver is exactly one class: `new Foo().m()`, `super.m()`. */
@@ -114,8 +131,13 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
       if (!symbol) return UNRESOLVED;
       if (!Node.isPropertyAccessExpression(callee)) return isOutside(symbol) ? EXTERNAL : UNRESOLVED;
 
-      if (isInferred(callee.getExpression())) return UNRESOLVED;
-      if (isOutside(symbol)) return EXTERNAL;
+      const receiver = callee.getExpression();
+      if (isOutside(symbol)) {
+        // An inferred library type is good enough where the compiler checks what is assigned.
+        const certain = isTypeScript(receiver) || !isInferred(receiver);
+        return certain && !mayBeSubclass(receiver, callee.getName()) ? EXTERNAL : UNRESOLVED;
+      }
+      if (isInferred(receiver)) return UNRESOLVED;
       const member = instanceMember(callee, symbol);
       const target = member && entryOf(member, use);
       return target ? { resolution: 'resolved', symbol: target } : UNRESOLVED;
