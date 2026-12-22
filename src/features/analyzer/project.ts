@@ -5,7 +5,7 @@ import type { SourceFile } from 'ts-morph';
 import { toPosix } from './paths.js';
 
 export interface LoadOptions {
-  /** Globs relative to the root. Defaults to every JavaScript file. */
+  /** Globs relative to the root. Defaults to every JavaScript and TypeScript file. */
   include?: string[];
   /** Globs relative to the root. Defaults to node_modules, dist, build, coverage, *.min.js and test files. */
   exclude?: string[];
@@ -20,7 +20,8 @@ export interface LoadedProject {
   files: SourceFile[];
 }
 
-const DEFAULT_INCLUDE = ['**/*.js', '**/*.jsx', '**/*.mjs', '**/*.cjs'];
+const EXTENSIONS = '{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
+const DEFAULT_INCLUDE = [`**/*.${EXTENSIONS}`];
 const DEFAULT_EXCLUDE = [
   '**/node_modules/**',
   '**/dist/**',
@@ -34,8 +35,8 @@ const TEST_EXCLUDE = [
   '**/test/**',
   '**/tests/**',
   '**/__tests__/**',
-  '**/*.test.{js,jsx,mjs,cjs}',
-  '**/*.spec.{js,jsx,mjs,cjs}',
+  `**/*.test.${EXTENSIONS}`,
+  `**/*.spec.${EXTENSIONS}`,
 ];
 
 const defaultExclude = (includeTests: boolean | undefined): string[] =>
