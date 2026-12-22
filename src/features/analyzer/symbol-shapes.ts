@@ -28,7 +28,7 @@ const className = (cls: Node | undefined): string | undefined => {
 };
 
 function memberShape(node: Node, owner: string | undefined, fn: Node | undefined, kind: SymbolKind): SymbolShape | undefined {
-  if (!owner || !fn || !Node.isMethodDeclaration(node)) return undefined;
+  if (!owner || !fn || !(Node.isMethodDeclaration(node) || Node.isPropertyDeclaration(node))) return undefined;
   return { kind, name: `${owner}.${node.getName()}`, body: fn, range: node };
 }
 
@@ -45,6 +45,10 @@ export function shapeOf(node: Node): SymbolShape | undefined {
   }
   if (Node.isMethodDeclaration(node)) {
     return memberShape(node, className(node.getParent()), node.hasBody() ? node : undefined, 'method');
+  }
+  if (Node.isPropertyDeclaration(node)) {
+    const fn = functionIn(node.getInitializer());
+    return fn && memberShape(node, className(node.getParent()), fn, kindOf(fn));
   }
   if (Node.isVariableDeclaration(node)) {
     const fn = functionIn(node.getInitializer());
