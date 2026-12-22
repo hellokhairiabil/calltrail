@@ -96,7 +96,7 @@ src/features/
   server/     local HTTP server for the graph, the source and the app
   cli/        the command line
 src/web/
-  features/   api, graph-view, trail, entry-search, panel, source-view, filters, keyboard, url-state
+  features/   api, source-store, graph-view, trail, entry-search, panel, source-view, filters, keyboard, url-state
   app/        the one place that wires them together
 ```
 
