@@ -5,7 +5,7 @@ import { indexClassHierarchy } from './class-hierarchy.js';
 import { createOutsideCode } from './outside-code.js';
 import { readPackages } from './packages.js';
 import type { SymbolIndex } from './symbol-index.js';
-import { isFunctionNode, symbolOf, unwrap } from './syntax.js';
+import { isClassNode, isFunctionNode, symbolOf, unwrap } from './syntax.js';
 import { createValueTracer } from './value-tracer.js';
 import { trackWrites } from './writes.js';
 
@@ -61,7 +61,7 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
    * `<Foo />` on the render method of a class component.
    */
   const entryOf = (value: Node, use: EdgeKind): SymbolInfo | undefined => {
-    if (Node.isClassDeclaration(value) || Node.isClassExpression(value)) {
+    if (isClassNode(value)) {
       const member = use === 'new' ? value.getConstructors()[0] : use === 'render' ? value.getInstanceMethod('render') : undefined;
       const symbol = member && index.byBody.get(member);
       if (symbol) return symbol;
@@ -97,7 +97,7 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
     const [declaration] = candidates;
     if (!declaration || candidates.length !== 1) return undefined;
     const parent = declaration.getParent();
-    if (!Node.isClassDeclaration(parent) && !Node.isClassExpression(parent) && !isAssignedInstanceMember(declaration)) return undefined;
+    if (!isClassNode(parent) && !isAssignedInstanceMember(declaration)) return undefined;
     if (writes.isRewritten(member, declaration) || mayBeSubclass(access.getExpression(), access.getName())) return undefined;
     return tracer.valueOfDeclaration(declaration);
   };

@@ -1,8 +1,6 @@
-import { Node } from 'ts-morph';
-import type { ClassDeclaration, ClassExpression, SourceFile, Symbol } from 'ts-morph';
-import { symbolOf } from './syntax.js';
-
-type ClassNode = ClassDeclaration | ClassExpression;
+import type { SourceFile, Symbol } from 'ts-morph';
+import { isClassNode, symbolOf } from './syntax.js';
+import type { ClassNode } from './syntax.js';
 
 export interface ClassHierarchy {
   /** True when a project class below the class or library type `base` has its own member `name`. */
@@ -17,7 +15,7 @@ export function indexClassHierarchy(files: SourceFile[]): ClassHierarchy {
     const below = new Map<Symbol, ClassNode[]>();
     for (const sf of files) {
       sf.forEachDescendant((node) => {
-        if (!Node.isClassDeclaration(node) && !Node.isClassExpression(node)) return;
+        if (!isClassNode(node)) return;
         const parent = node.getExtends()?.getExpression();
         const base = parent && symbolOf(parent);
         if (!base) return;
