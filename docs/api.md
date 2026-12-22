@@ -16,6 +16,21 @@ All payload types live in `src/features/graph`.
 
 Every other path under `/api/` answers 404 with an `ErrorResponse`. Only `GET` and `HEAD` are accepted, anything else answers 405.
 
+## The graph
+
+`calltrail analyze <dir>` writes the same `Graph`, with the full path in `root`.
+
+`symbols` are the functions, methods and classes of the project, plus a `<module>` for each file that uses something outside any function. An id is made of the file and the name, such as `src/api.ts#api.users.load`. When a name occurs again in the same file, `@<line>` is added to it.
+
+`edges` lead from a symbol to what it uses, one for each place in the code. `resolution` is `resolved`, `external` (outside the project) or `unresolved`, and `to` is `null` unless the edge is resolved. `kind` says how the target is used:
+
+| Kind | In the code |
+| --- | --- |
+| `call` | `save()` or `api.save()` |
+| `new` | `new Cart()` |
+| `render` | `<Card />`, a component used as JSX |
+| `callback` | `onClick={save}` or `list.map(format)`, a function passed by reference |
+
 ## Static app
 
 The server takes a `webRoot` directory. `GET /` serves `<webRoot>/index.html`, and any other path outside `/api/` serves the file at that path under `webRoot`, or answers 404. Paths that would leave `webRoot` answer 404. After `npm run build`, `dist/public/index.html` is the entry point and everything it references lives under `dist/public`.
