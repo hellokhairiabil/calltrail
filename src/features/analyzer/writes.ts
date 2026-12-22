@@ -46,23 +46,26 @@ export function trackWrites(files: SourceFile[]): Writes {
     const node = unwrap(owner);
     const symbol = Node.isIdentifier(node) ? node.getSymbol() : undefined;
     const [declaration] = symbol?.getDeclarations() ?? [];
-    if (symbol && declaration && isRewritten(symbol, declaration)) return undefined;
     const initializer = Node.isVariableDeclaration(declaration) ? declaration.getInitializer() : undefined;
     const made = initializer ? unwrap(initializer) : (declaration ?? node);
-    return makesObject(made) ? made : undefined;
+    if (!makesObject(made)) return undefined;
+    return symbol && declaration && isRewritten(symbol, declaration) ? undefined : made;
   };
 
   /** True when a write may hit `symbol`, which is a member unless `isVariable`. */
   const mayHit = (write: Write, symbol: Symbol, isVariable: boolean): boolean => {
     const { name, owner } = write;
-    const direct = write.symbol();
-    if (!owner) return direct !== undefined && sameSymbol(direct, symbol);
-    // In a JavaScript class `this.m = f` declares a second `m` next to a method of that name, so ask the types too.
-    const made = madeObject(owner);
-    const written = [direct, unwrap(owner).getType().getProperty(name), made?.getType().getProperty(name)].filter((s) => s !== undefined);
+    // In a JavaScript class `this.m = f` declares a second `m` next to a method of that name, so ask the type too.
+    const written = [write.symbol(), owner && unwrap(owner).getType().getProperty(name)].filter((s) => s !== undefined);
     if (written.some((other) => sameSymbol(other, symbol))) return true;
+    if (!owner || isVariable) return false;
+    const made = madeObject(owner);
+    if (made) {
+      const own = made.getType().getProperty(name);
+      return own !== undefined && sameSymbol(own, symbol);
+    }
     // `x.run = f` with an `x` of unknown identity may well be the object in question.
-    return !isVariable && !made && isAnybodys(written) && write.isFunction();
+    return isAnybodys(written) && write.isFunction();
   };
 
   let writes: Map<string, Write[]> | undefined;

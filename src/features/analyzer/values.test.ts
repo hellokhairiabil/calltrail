@@ -203,6 +203,11 @@ describe('a member that is replaced under another name', () => {
     expect(after('declare const proto: any;\nconst fresh = Object.create(proto);\nfresh.run = () => {};\nconst bag: any = {};\nbag.run = () => {};')).toBe('o.run -> a.ts#o.run');
   });
 
+  it('can be told when two objects are stored in each other', () => {
+    const graph = analyzeFiles({ 'a.js': 'const app = { req() {} };\nfunction link(req, res) { req.res = res; res.req = req; }\nfunction user() { app.req(); }' });
+    expect(outcomes(graph, 'a.js#user')).toEqual(['app.req -> a.js#app.req']);
+  });
+
   it('stays resolved when another known object gets a member of that name', () => {
     expect(after('const other = { run() {} };\nother.run = () => {};\nObject.assign(other, { run() {} });\nclass C { run = () => {}; }\nnew C().run = () => {};')).toBe('o.run -> a.ts#o.run');
   });
