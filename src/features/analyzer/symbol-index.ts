@@ -1,8 +1,8 @@
-import { Node, SyntaxKind } from 'ts-morph';
-import type { SourceFile } from 'ts-morph';
-import type { SymbolInfo, SymbolKind } from '../graph/index.js';
+import type { Node, SourceFile } from 'ts-morph';
+import type { SymbolInfo } from '../graph/index.js';
 import { relativePosix } from './paths.js';
-import { isFunctionLiteral, unwrap } from './syntax.js';
+import { shapeOf } from './symbol-shapes.js';
+import type { SymbolShape } from './symbol-shapes.js';
 
 export interface SymbolIndex {
   /** Every symbol, including `<module>` pseudo-symbols once they have been requested. */
@@ -20,57 +20,23 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
   const byBody = new Map<Node, SymbolInfo>();
   const modules = new Map<string, SymbolInfo>();
 
-  const add = (sf: SourceFile, kind: SymbolKind, qualified: string, bodyNode: Node, rangeNode: Node): void => {
+  const add = (sf: SourceFile, { kind, name, body, range }: SymbolShape): void => {
     const file = relativePosix(root, sf.getFilePath());
-    const line = rangeNode.getStartLineNumber();
-    const base = `${file}#${qualified}`;
+    const line = range.getStartLineNumber();
+    const base = `${file}#${name}`;
     let id = base;
     // The same name can repeat, even on one line, so keep asking until the id is free.
     for (let n = 1; byId.has(id); n += 1) id = n === 1 ? `${base}@${line}` : `${base}@${line}#${n}`;
-    const info: SymbolInfo = {
-      id,
-      name: qualified,
-      kind,
-      file,
-      line,
-      endLine: rangeNode.getEndLineNumber(),
-    };
+    const info: SymbolInfo = { id, name, kind, file, line, endLine: range.getEndLineNumber() };
     symbols.push(info);
     byId.set(id, info);
-    byBody.set(bodyNode, info);
+    byBody.set(body, info);
   };
 
-  // Overload signatures, abstract methods and `declare` have no body, so there is nothing to read there.
   for (const sf of files) {
     sf.forEachDescendant((node) => {
-      if (Node.isFunctionDeclaration(node)) {
-        const name = node.getName();
-        if (name && node.hasBody()) add(sf, 'function', name, node, node);
-      } else if (Node.isClassDeclaration(node)) {
-        const name = node.getName();
-        if (name && !node.isAmbient()) add(sf, 'class', name, node, node);
-      } else if (Node.isMethodDeclaration(node)) {
-        const cls = node.getParent();
-        if (Node.isClassDeclaration(cls) && cls.getName() && node.hasBody()) add(sf, 'method', `${cls.getName()}.${node.getName()}`, node, node);
-      } else if (Node.isConstructorDeclaration(node)) {
-        const cls = node.getParent();
-        if (Node.isClassDeclaration(cls) && cls.getName() && node.hasBody()) add(sf, 'constructor', `${cls.getName()}.constructor`, node, node);
-      } else if (Node.isBinaryExpression(node) && node.getOperatorToken().getKind() === SyntaxKind.EqualsToken) {
-        // `app.set = function () {}`, `exports.start = () => {}`: a function stored on a property.
-        const left = node.getLeft();
-        const right = unwrap(node.getRight());
-        if (Node.isPropertyAccessExpression(left) && isFunctionLiteral(right)) {
-          const statement = node.getParent();
-          const range = Node.isExpressionStatement(statement) ? statement : node;
-          add(sf, Node.isArrowFunction(right) ? 'arrow' : 'function', left.getText(), right, range);
-        }
-      } else if (Node.isVariableDeclaration(node)) {
-        const initializer = node.getInitializer();
-        const init = initializer && unwrap(initializer);
-        if (isFunctionLiteral(init) && Node.isIdentifier(node.getNameNode())) {
-          add(sf, 'arrow', node.getName(), init, node.getVariableStatement() ?? node);
-        }
-      }
+      const shape = shapeOf(node);
+      if (shape) add(sf, shape);
     });
   }
 
