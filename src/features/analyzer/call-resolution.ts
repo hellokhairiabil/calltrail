@@ -1,5 +1,5 @@
 import { Node } from 'ts-morph';
-import type { Identifier, PropertyAccessExpression, SourceFile, Symbol } from 'ts-morph';
+import type { Identifier, SourceFile } from 'ts-morph';
 import type { EdgeKind, SymbolInfo } from '../graph/index.js';
 import { indexClassHierarchy } from './class-hierarchy.js';
 import { createOutsideCode } from './outside-code.js';
@@ -40,14 +40,6 @@ const isParameter = (declaration: Node): boolean => {
   return Node.isParameterDeclaration(node);
 };
 
-/** `X.prototype.m = f` and `this.m = f` declare a member of every instance, unlike `app.m = f`. */
-const isAssignedInstanceMember = (declaration: Node): boolean => {
-  const target = Node.isBinaryExpression(declaration) ? declaration.getLeft() : declaration;
-  if (!Node.isPropertyAccessExpression(target)) return false;
-  const owner = target.getExpression();
-  return Node.isThisExpression(owner) || (Node.isPropertyAccessExpression(owner) && owner.getName() === 'prototype');
-};
-
 const isTypeScript = (node: Node): boolean => /\.[cm]?tsx?$/.test(node.getSourceFile().getFilePath());
 
 export function createResolver(files: SourceFile[], index: SymbolIndex, root: string): Resolver {
@@ -83,23 +75,11 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
     });
   };
 
-  /** False when the receiver is exactly one class, as in `new Foo().m()` and `super.m()`, or `m` is private. */
-  const mayBeSubclass = (receiver: Node, name: string): boolean => {
-    if (name.startsWith('#') || Node.isSuperExpression(receiver) || Node.isNewExpression(tracer.valueOf(receiver))) return false;
+  /** True when the receiver may be of a subclass that overrides `name`, unlike the one of `super.m()` and `this.#m()`. */
+  const mayBeOverridden = (receiver: Node, name: string): boolean => {
+    if (name.startsWith('#') || Node.isSuperExpression(receiver)) return false;
     const type = receiver.getType().getNonNullableType().getSymbol();
     return type !== undefined && classes.isOverriddenBelow(type, name);
-  };
-
-  /** What `x.m()` runs when `m` is declared once by the class of `x`. */
-  const instanceMember = (access: PropertyAccessExpression, member: Symbol): Node | undefined => {
-    const declarations = member.getDeclarations();
-    const candidates = declarations.every(Node.isMethodDeclaration) ? declarations.filter((m) => m.hasBody()) : declarations;
-    const [declaration] = candidates;
-    if (!declaration || candidates.length !== 1) return undefined;
-    const parent = declaration.getParent();
-    if (!isClassNode(parent) && !isAssignedInstanceMember(declaration)) return undefined;
-    if (writes.isRewritten(member, declaration) || mayBeSubclass(access.getExpression(), access.getName())) return undefined;
-    return tracer.valueOfDeclaration(declaration);
   };
 
   return {
@@ -122,10 +102,12 @@ export function createResolver(files: SourceFile[], index: SymbolIndex, root: st
       if (outside.declares(symbol)) {
         // An inferred library type is good enough where the compiler checks what is assigned.
         const certain = outside.isLibraryMethod(symbol) && (isTypeScript(receiver) || !isInferred(receiver));
-        return certain && !mayBeSubclass(receiver, callee.getName()) ? EXTERNAL : UNRESOLVED;
+        return certain && !mayBeOverridden(receiver, callee.getName()) ? EXTERNAL : UNRESOLVED;
       }
-      if (isInferred(receiver)) return UNRESOLVED;
-      const member = instanceMember(callee, symbol);
+      // Where the object was built is known, the tracer has already looked into its class.
+      const isTraced = Node.isNewExpression(tracer.valueOf(receiver)) && !callee.getName().startsWith('#');
+      if (isTraced || isInferred(receiver) || mayBeOverridden(receiver, callee.getName())) return UNRESOLVED;
+      const member = tracer.valueOfInstanceMember(symbol);
       const target = member && entryOf(member, use);
       return target ? { resolution: 'resolved', symbol: target } : UNRESOLVED;
     },

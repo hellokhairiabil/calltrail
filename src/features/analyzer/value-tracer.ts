@@ -17,8 +17,11 @@ export interface ValueTracer {
    * turn a guess into a fact.
    */
   valueOf(expression: Node): Node | undefined;
-  /** The same, for what a declaration such as a variable, a property or an assignment holds. */
-  valueOfDeclaration(declaration: Node): Node | undefined;
+  /**
+   * What a member that a class declares holds on an object of exactly that class. Whether the object may be
+   * of a subclass that overrides it is for the caller to find out.
+   */
+  valueOfInstanceMember(member: Symbol): Node | undefined;
 }
 
 /** Modules and namespaces: their members are looked up by symbol, not in an object literal. */
@@ -51,6 +54,14 @@ function onlyResult(fn: FunctionNode): Node | undefined {
   });
   return results.length === 1 ? results[0] : undefined;
 }
+
+/** `X.prototype.m = f` and `this.m = f` declare a member of every instance, unlike `app.m = f`. */
+const isAssignedInstanceMember = (declaration: Node): boolean => {
+  const target = Node.isBinaryExpression(declaration) ? declaration.getLeft() : declaration;
+  if (!Node.isPropertyAccessExpression(target)) return false;
+  const owner = target.getExpression();
+  return Node.isThisExpression(owner) || (Node.isPropertyAccessExpression(owner) && owner.getName() === 'prototype');
+};
 
 export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'names'>, isSymbolBody: (node: Node) => boolean): ValueTracer {
   const known = new Map<Node, Node | undefined>();
@@ -132,15 +143,29 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
         return rewritten ? undefined : valueOfDeclaration(property);
       }
     }
-    if (!symbol) return undefined;
-    const [declaration, ...others] = symbol.getDeclarations();
-    if (!declaration || others.length > 0 || writes.isRewritten(symbol, declaration)) return undefined;
+    // Ask the class that was built or named, because `symbol` may come from a wider type: `const k: Base = new Sub()`.
+    if (Node.isNewExpression(owner)) return valueOfClassMember(owner.getType().getProperty(name), symbol);
+    if (isClassNode(owner)) return valueOfClassMember(owner.getSymbol()?.getTypeAtLocation(owner).getProperty(name), symbol);
     // `app.go = f` adds a member to exactly the object that `app` holds.
-    if (Node.isPropertyAccessExpression(declaration)) {
-      return valueOf(declaration.getExpression()) === owner ? valueOfDeclaration(declaration) : undefined;
-    }
-    const isStatic = (Node.isMethodDeclaration(declaration) || Node.isPropertyDeclaration(declaration)) && declaration.isStatic();
-    return isClassNode(owner) && isStatic ? valueOfDeclaration(declaration) : undefined;
+    const [declaration, ...others] = symbol?.getDeclarations() ?? [];
+    if (!symbol || !Node.isPropertyAccessExpression(declaration) || others.length > 0 || writes.isRewritten(symbol, declaration)) return undefined;
+    return valueOf(declaration.getExpression()) === owner ? valueOfDeclaration(declaration) : undefined;
+  };
+
+  const valueOfClassMember = (member: Symbol | undefined, written: Symbol | undefined): Node | undefined => {
+    const [declaration] = member?.getDeclarations() ?? [];
+    if (!member || !declaration || (written && writes.isRewritten(written, declaration))) return undefined;
+    return valueOfInstanceMember(member);
+  };
+
+  const valueOfInstanceMember = (member: Symbol): Node | undefined => {
+    const declarations = member.getDeclarations();
+    // Overload signatures and abstract methods have no body.
+    const candidates = declarations.every(Node.isMethodDeclaration) ? declarations.filter((method) => method.hasBody()) : declarations;
+    const [declaration] = candidates;
+    if (!declaration || candidates.length !== 1 || writes.isRewritten(member, declaration)) return undefined;
+    const cls = declaration.getParent();
+    return isClassNode(cls) || isAssignedInstanceMember(declaration) ? valueOfDeclaration(declaration) : undefined;
   };
 
   const valueOfBinding = (element: BindingElement): Node | undefined => {
@@ -206,5 +231,5 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
     return result && valueOf(result);
   };
 
-  return { valueOf, valueOfDeclaration };
+  return { valueOf, valueOfInstanceMember };
 }

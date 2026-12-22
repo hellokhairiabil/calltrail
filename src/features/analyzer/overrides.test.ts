@@ -52,3 +52,29 @@ describe('a method that a subclass overrides', () => {
     expect(outcomes(graph, 'a.js#A.go')).toEqual(['this.step -> unresolved']);
   });
 });
+
+const FAMILY = 'class K { m() {} n() {} }\nclass L extends K { m() {} }\n';
+/** What `user` calls in a one-file TypeScript program where `L` overrides the `m` of `K`. */
+const typed = (source: string): string[] => outcomes(analyzeFiles({ 'a.ts': FAMILY + source }), 'a.ts#user');
+
+describe('an object that was built from a known class', () => {
+  it('is looked up in that class, whatever type it is given', () => {
+    expect(typed('function user() { const k: K = new L(); k.m(); k.n(); (new L() as K).m(); }')).toEqual([
+      '(new L() as K).m -> a.ts#L.m',
+      'L -> a.ts#L',
+      'L -> a.ts#L',
+      'k.m -> a.ts#L.m',
+      'k.n -> a.ts#K.n',
+    ]);
+  });
+
+  it('is looked up in that class behind functions, properties and exports', () => {
+    expect(typed('function make(): K { return new L(); }\nconst service: { k: K } = { k: new L() };\nfunction user() { make().m(); service.k.m(); }')).toEqual([
+      'make -> a.ts#make',
+      'make().m -> a.ts#L.m',
+      'service.k.m -> a.ts#L.m',
+    ]);
+    const graph = analyzeFiles({ 'log.ts': `${FAMILY}export const log: K = new L();`, 'use.ts': "import { log } from './log';\nexport function user() { log.m(); }" });
+    expect(outcomes(graph, 'use.ts#user')).toEqual(['log.m -> log.ts#L.m']);
+  });
+});
