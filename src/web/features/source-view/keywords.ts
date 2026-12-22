@@ -58,16 +58,15 @@ const QUOTE = /\s*['"]/y;
  */
 const NAME = /[ \t]+(?!(?:as|extends|from|in|instanceof|is|of|satisfies)(?:[ \t]+[^\s=:;,?!<>|&)}\]]|\s*[\r\n]|$))[\w$#"'[\u0080-\uFFFF]/y;
 
-const PARENTHESIS = /[ \t]+\(/y;
 const STAR = /\s*\*/y;
 /** What else can follow a few of the words that are usually in front of a name. */
 const OTHER_THAN_NAME = new Map([
   ['async', /\s*[*<(]/y],
-  ['keyof', PARENTHESIS],
+  ['keyof', /[ \t]+[({]/y],
   ['private', STAR],
   ['protected', STAR],
   ['public', STAR],
-  ['readonly', PARENTHESIS],
+  ['readonly', /[ \t]+\(/y],
   ['static', /\s*[*{]/y],
   ['type', /\s*(?:\{|\*\s*(?:as|from)\b)/y],
 ]);

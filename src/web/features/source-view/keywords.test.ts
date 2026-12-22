@@ -111,7 +111,7 @@ describe('a word that is only a keyword in front of a name', () => {
     ["get a() {}; set b(c) {}; get [d]() {}; static get 'e'() {}; set #f(g) {}", ['get', 'set', 'get', 'static', 'get', 'set']],
     ['static { a() }; static async *b() {}; async *[c]() {}; private *d() {}', ['static', 'static', 'async', 'async', 'private']],
     ['static from(a) {}; readonly of: B; static as = 1; get is() {}', ['static', 'readonly', 'static', 'get']],
-    ['a: keyof typeof b; c: keyof (D | E)', ['keyof', 'typeof', 'keyof']],
+    ['a: keyof typeof b; c: keyof (D | E); f: keyof { g: H }', ['keyof', 'typeof', 'keyof', 'keyof']],
     ['A extends infer B ? unique symbol : C', ['extends', 'infer', 'unique']],
     ['(a): asserts a is B => c; (d): asserts d => e', ['asserts', 'is', 'asserts']],
     ['using a = b; await using c = d; accessor e = f', ['using', 'await', 'using', 'accessor']],
