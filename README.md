@@ -1,6 +1,6 @@
 # calltrail
 
-Read JavaScript by following the calls. Pick a function and its source opens in a panel. Click anything it calls and that opens in the next panel to the right, so the path you took stays on screen.
+Read JavaScript, TypeScript and React by following the calls. Pick a function and its source opens in a panel. Click anything it calls, or a component it renders, and that opens in the next panel to the right, so the path you took stays on screen.
 
 calltrail analyses a folder with the TypeScript compiler's own name resolution, serves the result on your machine, and shows it in the browser. Nothing leaves your computer.
 
