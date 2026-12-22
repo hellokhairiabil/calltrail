@@ -47,7 +47,7 @@ const COLON = /\s*[?!]?:/y;
 const EQUALS = /\s*=(?![=>])/y;
 const ANGLE = /\s*</y;
 /** Parameters where a loop would have a declaration or a ";". */
-const PARAMETERS = /\s*\(\s*(?:[\w$]+\s*\??\s*[:,)]|\))/y;
+const PARAMETERS = /\s*\(\s*(?:[A-Za-z_$][\w$]*\s*\??\s*[:,)]|\))/y;
 /** What follows the keywords between two values. An operator or a "." shows that the word is a value itself. */
 const SECOND_VALUE = /\s+(?![.,;:=?)\]}+*/%>&!])|["'`[{]/y;
 const AFTER_PARENTHESES = /\s*(?:=>|[{:])/y;

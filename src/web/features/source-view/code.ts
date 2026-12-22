@@ -6,8 +6,8 @@ import type { CodeFrame, Frame, Previous, Scanner } from './scanner.js';
 import { openTemplate } from './template.js';
 import { canStartValue } from './values.js';
 
-/** Behind the parentheses of these a statement starts, so what follows is not an operator. */
-const STATEMENT_HEADS = new Set(['for', 'if', 'while']);
+/** Behind the parentheses and the block of these a statement starts, so they are not a value that "/" could divide. */
+const STATEMENTS = new Set(['catch', 'do', 'else', 'finally', 'for', 'if', 'switch', 'try', 'while']);
 
 const CLOSING = { '(': ')', '[': ']', '{': '}' } as const;
 
@@ -60,8 +60,7 @@ function closeBracket(scanner: Scanner, close: CodeFrame['close']): void {
     head.token.type = 'plain';
     head = undefined;
   }
-  const startsStatement = close === ')' && head !== undefined && STATEMENT_HEADS.has(head.token.text);
-  take(scanner, 'plain', at + 1, { head, isValue: !startsStatement });
+  take(scanner, 'plain', at + 1, { head, isValue: !STATEMENTS.has(head?.token.text ?? '') });
 }
 
 /** Ends the bracket that `close` fits. One that fits nothing is left alone, as a piece of code can start inside. */

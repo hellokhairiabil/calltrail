@@ -72,6 +72,8 @@ describe('tokenize', () => {
   it('finds a regex where a statement or an exported value starts', () => {
     expect(kinds('if (f(a)) /x/.exec(b)')).toContainEqual(['regex', '/x/']);
     expect(kinds('while (a) /x/.exec(b)')).toContainEqual(['regex', '/x/']);
+    expect(kinds('if (a) { b } /x/.exec(c)')).toContainEqual(['regex', '/x/']);
+    expect(kinds('try { a } finally {} /x/.exec(c)')).toContainEqual(['regex', '/x/']);
     expect(kinds('export default /x/;')).toContainEqual(['regex', '/x/']);
     expect(kinds('call(if_(a) / b / c)').some(([type]) => type === 'regex')).toBe(false);
   });

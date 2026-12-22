@@ -157,6 +157,7 @@ describe('a word in front of parentheses', () => {
 
   it.each<[string, string[]]>([
     ['if (a) {} for (;;) {} while (b) {} switch (c) {}', ['if', 'for', 'while', 'switch']],
+    ['for (0, a(); b; c) {}', ['for']],
     ['try {} catch (a) {} finally {}; try {}\ncatch {}\nfinally {}', ['try', 'catch', 'finally', 'try', 'catch', 'finally']],
     ['for await (const a of b) {}', ['for', 'await', 'const', 'of']],
     ['a = function (b: c): d {}; e = function <T>(f: T) {}', ['function', 'function']],
