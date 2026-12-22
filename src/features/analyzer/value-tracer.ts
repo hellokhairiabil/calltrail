@@ -32,18 +32,15 @@ const holdsNoValue = (declaration: Node): boolean =>
   Node.isInterfaceDeclaration(declaration) || Node.isTypeAliasDeclaration(declaration) || Node.isIdentifier(declaration);
 
 const isLiteralValue = (node: Node): boolean =>
-  isFunctionLiteral(node) || isClassNode(node) || Node.isObjectLiteralExpression(node) || Node.isArrayLiteralExpression(node) || Node.isNewExpression(node);
+  isFunctionLiteral(node) || isClassNode(node) || Node.isObjectLiteralExpression(node) || Node.isArrayLiteralExpression(node);
 
 const isNothing = (node: Node): boolean => {
   const value = unwrap(node);
   return Node.isNullLiteral(value) || Node.isVoidExpression(value) || (Node.isIdentifier(value) && value.getText() === 'undefined');
 };
 
-/** The only thing a function returns, ignoring `return null` and friends: calling those would throw. */
-function onlyResult(fn: FunctionNode): Node | undefined {
-  const body = fn.getBody();
-  if (!body) return undefined;
-  if (!Node.isBlock(body)) return body;
+/** What the `return` statements of a function body give, ignoring `return null` and friends: calling those would throw. */
+function resultsIn(body: Node): Node[] {
   const results: Node[] = [];
   body.forEachDescendant((node, traversal) => {
     if (isFunctionNode(node) || isClassNode(node) || Node.isGetAccessorDeclaration(node) || Node.isSetAccessorDeclaration(node)) traversal.skip();
@@ -52,6 +49,14 @@ function onlyResult(fn: FunctionNode): Node | undefined {
       if (result && !isNothing(result)) results.push(result);
     }
   });
+  return results;
+}
+
+/** The only thing a function can return, or undefined when there is a choice. */
+function onlyResult(fn: FunctionNode): Node | undefined {
+  const body = fn.getBody();
+  if (!body || !Node.isBlock(body)) return body;
+  const results = resultsIn(body);
   return results.length === 1 ? results[0] : undefined;
 }
 
@@ -62,6 +67,16 @@ const isAssignedInstanceMember = (declaration: Node): boolean => {
   const owner = target.getExpression();
   return Node.isThisExpression(owner) || (Node.isPropertyAccessExpression(owner) && owner.getName() === 'prototype');
 };
+
+/** What the constructor of a class returns in place of the object it builds. */
+const replacementsIn = (cls: ClassNode): Node[] => {
+  const body = cls.getConstructors()[0]?.getBody();
+  return body ? resultsIn(body).filter((result) => !Node.isThisExpression(unwrap(result))) : [];
+};
+
+/** True when `new` may give an object of another class, because the constructor returns one. */
+const buildsSomethingElse = (cls: ClassNode): boolean =>
+  replacementsIn(cls).some((result) => result.getType().getNonNullableType().getSymbol() !== cls.getSymbol());
 
 export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'names'>, isSymbolBody: (node: Node) => boolean): ValueTracer {
   const known = new Map<Node, Node | undefined>();
@@ -82,6 +97,7 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
       return symbol && valueOfSymbol(symbol);
     }
     if (Node.isPropertyAccessExpression(node)) return valueOfMember(node);
+    if (Node.isNewExpression(node)) return isFresh(valueOf(node.getExpression())) ? node : undefined;
     if (Node.isThisExpression(node)) return valueOfThis(node);
     if (Node.isCallExpression(node)) return valueOfCall(node, false);
     if (Node.isAwaitExpression(node)) {
@@ -152,6 +168,9 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
     return valueOf(declaration.getExpression()) === owner ? valueOfDeclaration(declaration) : undefined;
   };
 
+  /** False when `new` may give an earlier object instead, as a singleton does. That one can be of a subclass. */
+  const isFresh = (cls: Node | undefined): boolean => !isClassNode(cls) || (replacementsIn(cls).length === 0 && isFresh(parentOf(cls)));
+
   const parentOf = (cls: ClassNode): Node | undefined => {
     const extended = cls.getExtends()?.getExpression();
     return extended && valueOf(extended);
@@ -170,7 +189,7 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
     const [declaration] = candidates;
     if (!declaration || candidates.length !== 1 || writes.isRewritten(member, declaration)) return undefined;
     const cls = declaration.getParent();
-    const isCertain = isClassNode(cls) ? !isHiddenByField(cls, member.getName()) : isAssignedInstanceMember(declaration);
+    const isCertain = isClassNode(cls) ? !buildsSomethingElse(cls) && !isHiddenByField(cls, member.getName()) : isAssignedInstanceMember(declaration);
     return isCertain ? valueOfDeclaration(declaration) : undefined;
   };
 

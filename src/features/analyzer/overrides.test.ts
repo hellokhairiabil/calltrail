@@ -77,6 +77,25 @@ describe('an object that was built from a known class', () => {
     const graph = analyzeFiles({ 'log.ts': `${FAMILY}export const log: K = new L();`, 'use.ts': "import { log } from './log';\nexport function user() { log.m(); }" });
     expect(outcomes(graph, 'use.ts#user')).toEqual(['log.m -> log.ts#L.m']);
   });
+
+  it('may be replaced while it is built', () => {
+    const graph = analyzeFiles({
+      'a.js': 'class Real { m() {} }\nclass A { constructor() { return new Real(); } m() {} }\nfunction user() { new A().m(); const a = new A(); a.m(); }',
+    });
+    expect(outcomes(graph, 'a.js#user').filter((o) => o.includes('.m'))).toEqual(['a.m -> unresolved', 'new A().m -> unresolved']);
+  });
+
+  it('may be an earlier instance of the same class', () => {
+    const graph = analyzeFiles({ 'a.ts': 'class One { static one?: One; constructor() { if (One.one) return One.one; } m() {} }\nfunction user() { new One().m(); }' });
+    expect(outcomes(graph, 'a.ts#user')).toEqual(['One -> a.ts#One.constructor', 'new One().m -> a.ts#One.m']);
+  });
+
+  it('may be an earlier instance of a subclass', () => {
+    const graph = analyzeFiles({
+      'a.ts': 'class One { static one?: One; constructor() { if (One.one) return One.one; } m() {} }\nclass Two extends One { m() {} }\nclass Three extends One {}\nfunction user() { new One().m(); new Three().m(); }',
+    });
+    expect(outcomes(graph, 'a.ts#user').filter((o) => o.includes('.m'))).toEqual(['new One().m -> unresolved', 'new Three().m -> a.ts#One.m']);
+  });
 });
 
 describe('other ways to override', () => {
