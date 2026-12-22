@@ -1,4 +1,4 @@
-import { matchAt } from './literals.js';
+import { attributeEnd, commentEnd, matchAt, startsComment } from './literals.js';
 import { enterCode, take } from './scanner.js';
 import type { Scanner, TagFrame } from './scanner.js';
 import { canStartValue } from './values.js';
@@ -27,12 +27,17 @@ export function openTag(scanner: Scanner): void {
 
 /** Reads on inside a tag. */
 export function readTag(scanner: Scanner, tag: TagFrame): void {
-  const { source, at } = scanner;
+  const { source, at, previous } = scanner;
+  const char = source[at];
   const name = matchAt(NAME, source, at);
   if (name !== null) {
     take(scanner, tag.hasName ? 'plain' : 'tag', at + name.length);
     tag.hasName = true;
-  } else if (source[at] === '>' || source.startsWith('/>', at)) closeTag(scanner, tag);
+  } else if (startsComment(source, at)) take(scanner, 'comment', commentEnd(source, at));
+  else if (char === '"' || char === "'") take(scanner, 'string', attributeEnd(source, at));
+  else if (char === '{') enterCode(scanner, at + 1, '}');
+  else if (char === '>' || source.startsWith('/>', at)) closeTag(scanner, tag);
+  else if (previous?.token.text === '=' && matchAt(TAG_START, source, at) !== null) openTag(scanner);
   else take(scanner, 'plain', at + 1);
 }
 

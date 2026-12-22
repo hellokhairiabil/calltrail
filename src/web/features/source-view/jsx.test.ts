@@ -49,6 +49,47 @@ describe('JSX tags', () => {
   });
 });
 
+describe('JSX attributes', () => {
+  it('have plain names, whatever they are called', () => {
+    expect(kinds('x = <input type="text" for=\'a\' data-in={1} xlink:href="b" default />')).toEqual([
+      ['plain', 'x = <'],
+      ['tag', 'input'],
+      ['plain', 'type='],
+      ['string', '"text"'],
+      ['plain', 'for='],
+      ['string', "'a'"],
+      ['plain', 'data-in={'],
+      ['number', '1'],
+      ['plain', '} xlink:href='],
+      ['string', '"b"'],
+      ['plain', 'default />'],
+    ]);
+  });
+
+  it('hold strings that may span lines and know no escapes', () => {
+    expect(textsOf('string', '<a title="one\n  // two\\" rel=\'"\' />')).toEqual(['"one\n  // two\\"', "'\"'"]);
+  });
+
+  it('end an unterminated string at the line break', () => {
+    expect(textsOf('string', '<a title="one\n  href={x} />')).toEqual(['"one']);
+  });
+
+  it('hold code in braces, with everything that code can hold', () => {
+    const source = "<Row style={{ width: '1px' }} onClick={() => go(a > b)} {...rest} icon={<Icon name=\"x\" />}>don't</Row>";
+    expect(textsOf('string', source)).toEqual(["'1px'", '"x"']);
+    expect(textsOf('tag', source)).toEqual(['Row', 'Icon', 'Row']);
+  });
+
+  it('hold elements and fragments, with or without braces', () => {
+    expect(textsOf('tag', "<A b=<B c={<>it's</>} /> d={<D>it's</D>}>it's</A>")).toEqual(['A', 'B', 'D', 'D', 'A']);
+    expect(textsOf('string', "<A b=<B c={<>it's</>} /> d={<D>it's</D>}>it's</A>")).toEqual([]);
+  });
+
+  it('may have comments between them', () => {
+    expect(textsOf('comment', "<a // it's\n href={x} /* > */ />")).toEqual(["// it's", '/* > */']);
+  });
+});
+
 describe('JSX text', () => {
   it('is plain whatever it contains', () => {
     const text = `Don't visit https://example.com for \`free\`, "in" /* 24 */ hours > now`;

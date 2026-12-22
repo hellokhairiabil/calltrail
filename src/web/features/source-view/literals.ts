@@ -46,6 +46,14 @@ export function stringEnd(source: string, start: number): number {
   return source.length;
 }
 
+/** End index of the string of a JSX attribute. It may span lines and has no escapes, so only its quote ends it. */
+export function attributeEnd(source: string, start: number): number {
+  const close = source.indexOf(source.charAt(start), start + 1);
+  if (close !== -1) return close + 1;
+  const lineEnd = source.indexOf('\n', start);
+  return lineEnd === -1 ? source.length : lineEnd;
+}
+
 /** End index of the text of a template from `start` on, which is where a "${" or the closing backtick begins. */
 export function templateTextEnd(source: string, start: number): number {
   let i = start;
