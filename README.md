@@ -49,7 +49,7 @@ node dist/bin.js --help
 - **Used by** lists who calls, renders or hands over the current function. Picking one walks the trail up a step.
 - `←` or `Backspace` closes the last panel. `Esc` leaves the search box.
 - Hovering a call highlights the lines in the source where it happens.
-- The filters at the top hide calls to code outside the project, calls that could not be resolved, functions only passed by reference, and `<module>` entries. Filters only change what lists show.
+- The filters at the top hide calls to code outside the project, calls that could not be resolved, functions only passed by reference, and `<module>` entries, which stand for the code a file runs outside any function. Filters only change what lists show.
 - The open trail lives in the URL, so a reload or a shared link brings it back.
 
 ## What it shows, and what it will not guess
