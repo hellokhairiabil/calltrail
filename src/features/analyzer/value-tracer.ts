@@ -1,7 +1,8 @@
 import { Node, SyntaxKind } from 'ts-morph';
-import type { BindingElement, CallExpression, ObjectLiteralExpression, PropertyAccessExpression, Symbol } from 'ts-morph';
+import type { BindingElement, CallExpression, PropertyAccessExpression, Symbol } from 'ts-morph';
+import { isUsedAsWritten, ownProperty } from './literals.js';
 import type { OutsideCode } from './outside-code.js';
-import { isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap, wrapperOf } from './syntax.js';
+import { isClassNode, isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap } from './syntax.js';
 import type { FunctionNode } from './syntax.js';
 import { handsBack } from './wrappers.js';
 import type { Writes } from './writes.js';
@@ -27,10 +28,8 @@ const isNamespace = (node: Node): boolean => Node.isSourceFile(node) || Node.isM
 const holdsNoValue = (declaration: Node): boolean =>
   Node.isInterfaceDeclaration(declaration) || Node.isTypeAliasDeclaration(declaration) || Node.isIdentifier(declaration);
 
-const isClass = (node: Node): boolean => Node.isClassDeclaration(node) || Node.isClassExpression(node);
-
 const isLiteralValue = (node: Node): boolean =>
-  isFunctionLiteral(node) || isClass(node) || Node.isObjectLiteralExpression(node) || Node.isArrayLiteralExpression(node) || Node.isNewExpression(node);
+  isFunctionLiteral(node) || isClassNode(node) || Node.isObjectLiteralExpression(node) || Node.isArrayLiteralExpression(node) || Node.isNewExpression(node);
 
 const isNothing = (node: Node): boolean => {
   const value = unwrap(node);
@@ -44,42 +43,13 @@ function onlyResult(fn: FunctionNode): Node | undefined {
   if (!Node.isBlock(body)) return body;
   const results: Node[] = [];
   body.forEachDescendant((node, traversal) => {
-    if (isFunctionNode(node) || isClass(node) || Node.isGetAccessorDeclaration(node) || Node.isSetAccessorDeclaration(node)) traversal.skip();
+    if (isFunctionNode(node) || isClassNode(node) || Node.isGetAccessorDeclaration(node) || Node.isSetAccessorDeclaration(node)) traversal.skip();
     else if (Node.isReturnStatement(node)) {
       const result = node.getExpression();
       if (result && !isNothing(result)) results.push(result);
     }
   });
   return results.length === 1 ? results[0] : undefined;
-}
-
-/** The property an object literal ends up with, or undefined when a spread or computed key may decide it. */
-function ownProperty(object: ObjectLiteralExpression, name: string): Node | undefined {
-  // The last one wins, so look from the end and stop at anything that could define any name.
-  for (const property of [...object.getProperties()].reverse()) {
-    if (Node.isSpreadAssignment(property)) return undefined;
-    const key = property.getNameNode();
-    if (Node.isComputedPropertyName(key)) return undefined;
-    const text = Node.isStringLiteral(key) || Node.isNoSubstitutionTemplateLiteral(key) ? key.getLiteralText() : key.getText();
-    if (text === name) return property;
-  }
-  return undefined;
-}
-
-/**
- * True when an object literal stays the object it is written as. One that is an argument, as in
- * `mix({ a() { this.b() } })`, may have its methods copied to another object, and `this` with them.
- */
-function isUsedAsWritten(object: Node): boolean {
-  const parent = wrapperOf(object);
-  if (Node.isPropertyAssignment(parent)) return isUsedAsWritten(parent.getParent());
-  return (
-    Node.isVariableDeclaration(parent) ||
-    Node.isReturnStatement(parent) ||
-    Node.isExportAssignment(parent) ||
-    Node.isArrowFunction(parent) ||
-    (Node.isBinaryExpression(parent) && unwrap(parent.getRight()) === object)
-  );
 }
 
 export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'names'>, isSymbolBody: (node: Node) => boolean): ValueTracer {
@@ -125,7 +95,7 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
   };
 
   const valueOfDeclaration = (declaration: Node): Node | undefined => {
-    if (isFunctionNode(declaration) || isClass(declaration) || isLiteralValue(declaration)) return declaration;
+    if (isFunctionNode(declaration) || isClassNode(declaration) || isLiteralValue(declaration)) return declaration;
     if (Node.isVariableDeclaration(declaration) || Node.isPropertyAssignment(declaration) || Node.isPropertyDeclaration(declaration)) {
       const initializer = declaration.getInitializer();
       return initializer && valueOf(initializer);
@@ -170,7 +140,7 @@ export function createValueTracer(writes: Writes, outside: Pick<OutsideCode, 'na
       return valueOf(declaration.getExpression()) === owner ? valueOfDeclaration(declaration) : undefined;
     }
     const isStatic = (Node.isMethodDeclaration(declaration) || Node.isPropertyDeclaration(declaration)) && declaration.isStatic();
-    return isClass(owner) && isStatic ? valueOfDeclaration(declaration) : undefined;
+    return isClassNode(owner) && isStatic ? valueOfDeclaration(declaration) : undefined;
   };
 
   const valueOfBinding = (element: BindingElement): Node | undefined => {
