@@ -1,5 +1,16 @@
 import { Node, SyntaxKind } from 'ts-morph';
-import type { ArrowFunction, CallExpression, FunctionDeclaration, FunctionExpression, MethodDeclaration, StringLiteral, Symbol } from 'ts-morph';
+import type {
+  ArrowFunction,
+  CallExpression,
+  FunctionDeclaration,
+  FunctionExpression,
+  MethodDeclaration,
+  ObjectLiteralElementLike,
+  PropertyDeclaration,
+  SpreadAssignment,
+  StringLiteral,
+  Symbol,
+} from 'ts-morph';
 
 export type FunctionLiteral = ArrowFunction | FunctionExpression;
 export type FunctionNode = FunctionLiteral | FunctionDeclaration | MethodDeclaration;
@@ -30,6 +41,13 @@ export function wrapperOf(node: Node): Node | undefined {
   let outer = node.getParent();
   while (outer && unwrap(outer) !== outer) outer = outer.getParent();
   return outer;
+}
+
+/** The name of a property or method as it is used, without quotes. Undefined for `[computed]` names. */
+export function propertyKey(property: Exclude<ObjectLiteralElementLike, SpreadAssignment> | PropertyDeclaration): string | undefined {
+  const key = property.getNameNode();
+  if (Node.isComputedPropertyName(key)) return undefined;
+  return Node.isStringLiteral(key) || Node.isNoSubstitutionTemplateLiteral(key) ? key.getLiteralText() : key.getText();
 }
 
 /** The value a variable starts with. For `const { a: [b] } = x`, that of `b` is `x`. */

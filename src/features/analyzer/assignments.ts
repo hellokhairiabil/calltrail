@@ -1,17 +1,21 @@
 import { Node, SyntaxKind } from 'ts-morph';
-import type { SourceFile, Symbol } from 'ts-morph';
-import { unwrap } from './syntax.js';
+import type { CallExpression, SourceFile, Symbol } from 'ts-morph';
+import { propertyKey, unwrap } from './syntax.js';
 
 /** A place where a variable, or a member of an object, gets a new value. */
 export interface Write {
   name: string;
-  /** The left side, `x` or `a.x`. In JavaScript this node can be the declaration itself. */
+  /** What holds the new value: the left side `x` or `a.x`, or a property that is copied to another object. */
   target: Node;
   /** What TypeScript calls the left side, if it knows. */
   symbol(): Symbol | undefined;
+  /** The object that gets the member. A variable has none. */
+  owner?: Node;
 }
 
 const isAssignment = (operator: SyntaxKind): boolean => operator >= SyntaxKind.FirstAssignment && operator <= SyntaxKind.LastAssignment;
+
+const unknown = (): undefined => undefined;
 
 /** Every variable and property a left side writes to, looking inside `[a, { b: c.d }] = …`. */
 function* targetsOf(left: Node): Generator<Write> {
@@ -36,7 +40,39 @@ function* targetsOf(left: Node): Generator<Write> {
   } else if (Node.isIdentifier(target)) {
     yield { name: target.getText(), target, symbol: () => target.getSymbol() };
   } else if (Node.isPropertyAccessExpression(target)) {
-    yield { name: target.getName(), target, symbol: () => target.getNameNode().getSymbol() };
+    yield { name: target.getName(), target, symbol: () => target.getNameNode().getSymbol(), owner: target.getExpression() };
+  } else if (Node.isElementAccessExpression(target)) {
+    const key = target.getArgumentExpression();
+    if (Node.isStringLiteral(key)) yield { name: key.getLiteralText(), target, symbol: unknown, owner: target.getExpression() };
+  }
+}
+
+/** The members that `source` brings along when it is copied to `owner`. */
+function* copiesOf(source: Node, owner: Node): Generator<Write> {
+  if (Node.isObjectLiteralExpression(source)) {
+    for (const property of source.getProperties()) {
+      const name = Node.isSpreadAssignment(property) ? undefined : propertyKey(property);
+      if (name !== undefined) yield { name, target: property, symbol: unknown, owner };
+    }
+    return;
+  }
+  for (const member of source.getType().getProperties()) {
+    const [declaration] = member.getDeclarations();
+    if (declaration) yield { name: member.getName(), target: declaration, symbol: unknown, owner };
+  }
+}
+
+/** The members that `Object.assign(o, x)`, `Object.defineProperty(o, 'm', …)` and `Reflect.set(o, 'm', …)` write. */
+function* definedBy(call: CallExpression): Generator<Write> {
+  const callee = call.getExpression();
+  if (!Node.isPropertyAccessExpression(callee) || !/^(Object|Reflect)$/.test(callee.getExpression().getText())) return;
+  const [owner, ...rest] = call.getArguments();
+  if (!owner) return;
+  if (/^(assign|defineProperties)$/.test(callee.getName())) {
+    for (const source of rest) yield* copiesOf(unwrap(source), owner);
+  } else if (/^(defineProperty|set)$/.test(callee.getName())) {
+    const [key] = rest;
+    if (Node.isStringLiteral(key)) yield { name: key.getLiteralText(), target: key, symbol: unknown, owner };
   }
 }
 
@@ -44,6 +80,7 @@ function* targetsOf(left: Node): Generator<Write> {
 export function* writesIn(file: SourceFile): Generator<Write> {
   for (const node of file.forEachDescendantAsArray()) {
     if (Node.isBinaryExpression(node) && isAssignment(node.getOperatorToken().getKind())) yield* targetsOf(node.getLeft());
+    else if (Node.isCallExpression(node)) yield* definedBy(node);
     else if ((Node.isForOfStatement(node) || Node.isForInStatement(node)) && Node.isExpression(node.getInitializer())) yield* targetsOf(node.getInitializer());
   }
 }
