@@ -1,5 +1,5 @@
 import { Node, SyntaxKind } from 'ts-morph';
-import type { ClassDeclaration } from 'ts-morph';
+import type { ClassDeclaration, ObjectLiteralExpression } from 'ts-morph';
 import type { SymbolKind } from '../graph/index.js';
 import { isFunctionLiteral, unwrap } from './syntax.js';
 import type { FunctionLiteral } from './syntax.js';
@@ -22,13 +22,41 @@ const functionIn = (value: Node | undefined): FunctionLiteral | undefined => {
   return isFunctionLiteral(inner) ? inner : undefined;
 };
 
+/** The node around parentheses and type-only syntax, the opposite of `unwrap`. */
+const wrapperOf = (node: Node): Node | undefined => {
+  let outer = node.getParent();
+  while (outer && unwrap(outer) !== outer) outer = outer.getParent();
+  return outer;
+};
+
+const isTopLevel = (statement: Node | undefined): boolean => {
+  const parent = statement?.getParent();
+  return Node.isSourceFile(parent) || Node.isModuleBlock(parent);
+};
+
 const className = (cls: Node | undefined): string | undefined => {
   if (!Node.isClassDeclaration(cls)) return undefined;
   return cls.getName();
 };
 
+/**
+ * The path that reaches an object from the top level of its file, such as `api.users`. Objects inside a
+ * function have none: their members are read as part of that function.
+ */
+function pathOf(object: ObjectLiteralExpression): string | undefined {
+  const holder = wrapperOf(object);
+  if (Node.isPropertyAssignment(holder)) {
+    const outer = pathOf(holder.getParentIfKindOrThrow(SyntaxKind.ObjectLiteralExpression));
+    return outer && `${outer}.${holder.getName()}`;
+  }
+  if (Node.isVariableDeclaration(holder)) return isTopLevel(holder.getVariableStatement()) && Node.isIdentifier(holder.getNameNode()) ? holder.getName() : undefined;
+  if (!Node.isBinaryExpression(holder) || holder.getOperatorToken().getKind() !== SyntaxKind.EqualsToken) return undefined;
+  const target = holder.getLeft();
+  return isTopLevel(holder.getParent()) && Node.isPropertyAccessExpression(target) ? target.getText() : undefined;
+}
+
 function memberShape(node: Node, owner: string | undefined, fn: Node | undefined, kind: SymbolKind): SymbolShape | undefined {
-  if (!owner || !fn || !(Node.isMethodDeclaration(node) || Node.isPropertyDeclaration(node))) return undefined;
+  if (!owner || !fn || !(Node.isMethodDeclaration(node) || Node.isPropertyDeclaration(node) || Node.isPropertyAssignment(node))) return undefined;
   return { kind, name: `${owner}.${node.getName()}`, body: fn, range: node };
 }
 
@@ -44,11 +72,17 @@ export function shapeOf(node: Node): SymbolShape | undefined {
     return owner && node.hasBody() ? { kind: 'constructor', name: `${owner}.constructor`, body: node, range: node } : undefined;
   }
   if (Node.isMethodDeclaration(node)) {
-    return memberShape(node, className(node.getParent()), node.hasBody() ? node : undefined, 'method');
+    const parent = node.getParent();
+    const owner = Node.isObjectLiteralExpression(parent) ? pathOf(parent) : className(parent);
+    return memberShape(node, owner, node.hasBody() ? node : undefined, 'method');
   }
   if (Node.isPropertyDeclaration(node)) {
     const fn = functionIn(node.getInitializer());
     return fn && memberShape(node, className(node.getParent()), fn, kindOf(fn));
+  }
+  if (Node.isPropertyAssignment(node)) {
+    const fn = functionIn(node.getInitializer());
+    return fn && memberShape(node, pathOf(node.getParentIfKindOrThrow(SyntaxKind.ObjectLiteralExpression)), fn, kindOf(fn));
   }
   if (Node.isVariableDeclaration(node)) {
     const fn = functionIn(node.getInitializer());

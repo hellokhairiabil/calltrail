@@ -27,6 +27,46 @@ describe('functions stored in a class field', () => {
   });
 });
 
+describe('functions stored in an object', () => {
+  const source = `export const api = {
+  load() { return this.parse(); },
+  parse: () => 1,
+  users: {
+    find: async function () { return api.load(); },
+  },
+  retries: 3,
+} as const;`;
+
+  it('are symbols named by the path that reaches them', () => {
+    expect(shapes(source)).toEqual(['method api.load 2-2', 'arrow api.parse 3-3', 'function api.users.find 5-5']);
+  });
+
+  it('are found through that path, from this file and others', () => {
+    const graph = analyzeFiles({ 'a.ts': source, 'b.ts': "import { api } from './a';\nexport function user() { api.load(); api.users.find(); }" });
+    expect(outcomes(graph, 'a.ts#api.load')).toEqual(['this.parse -> a.ts#api.parse']);
+    expect(outcomes(graph, 'a.ts#api.users.find')).toEqual(['api.load -> a.ts#api.load']);
+    expect(outcomes(graph, 'b.ts#user')).toEqual(['api.load -> a.ts#api.load', 'api.users.find -> a.ts#api.users.find']);
+  });
+
+  it('are found even when the object is typed by an interface', () => {
+    expect(outcomes(graphOf('interface Api { load(): void }\nconst api: Api = { load() {} };\nfunction user() { api.load(); }'), 'a.ts#user')).toEqual(['api.load -> a.ts#api.load']);
+  });
+
+  it('are symbols when a module exports the object', () => {
+    expect(shapes('module.exports = { add(a) {}, sub: (a) => a };\nexports.more = { mul() {} };', 'a.js')).toEqual([
+      'method module.exports.add 1-1',
+      'arrow module.exports.sub 1-1',
+      'method exports.more.mul 2-2',
+    ]);
+  });
+
+  it('stay part of the function around them when the object is local', () => {
+    const graph = graphOf('function f() {}\nfunction user() { const local = { run() { f(); } }; return local; }');
+    expect(graph.symbols.map((s) => s.name)).toEqual(['f', 'user']);
+    expect(outcomes(graph, 'a.ts#user')).toEqual(['f -> a.ts#f']);
+  });
+});
+
 describe('a function stored in a variable', () => {
   it('is called an arrow only when it is one', () => {
     expect(shapes('const a = () => {};\nconst b = function () {};')).toEqual(['arrow a 1-1', 'function b 2-2']);
