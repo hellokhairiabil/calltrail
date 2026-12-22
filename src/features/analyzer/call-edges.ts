@@ -4,6 +4,7 @@ import type { Edge, EdgeKind, SymbolInfo } from '../graph/index.js';
 import { relativePosix } from './paths.js';
 import type { Resolver } from './call-resolution.js';
 import type { SymbolIndex } from './symbol-index.js';
+import { textOf } from './text.js';
 
 const MAX_CALLEE_TEXT = 80;
 
@@ -54,7 +55,7 @@ export function collectEdges(
     const file = relativePosix(root, sf.getFilePath());
     const line = node.getStartLineNumber();
     const kind: EdgeKind = Node.isNewExpression(node) ? 'new' : 'call';
-    const callee = truncate(expr.getText());
+    const callee = truncate(textOf(expr));
 
     const name = calleeName(expr);
     const resolved = name ? resolver.resolve(name) : { symbols: [], external: false };
@@ -88,7 +89,7 @@ export function collectEdges(
         edges.push({
           from: from.id,
           to: target.id,
-          callee: truncate(arg.getText()),
+          callee: truncate(textOf(arg)),
           kind: 'callback',
           resolution: 'resolved',
           file,

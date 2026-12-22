@@ -10,9 +10,9 @@ This is the contract between the server feature and the web app. Both sides are 
 
 All payload types live in `src/features/graph`.
 
-`GET /api/graph` returns a `Graph` as JSON. The graph is computed once at start-up.
+`GET /api/graph` returns a `Graph` as JSON. Its `root` is only the analysed folder's name, so no absolute path leaves the server. The graph is computed once at start-up.
 
-`GET /api/source?id=<symbolId>` returns a `SourceResponse`. The client sends only a symbol id taken from the graph, never a file path. The server looks the symbol up, reads the file named by the graph, and returns the lines from `symbol.line` to `symbol.endLine` joined with a newline. An unknown id answers 404, a missing `id` answers 400, and both carry an `ErrorResponse`.
+`GET /api/source?id=<symbolId>` returns a `SourceResponse`. The client sends only a symbol id taken from the graph, never a file path. The server looks the symbol up, reads the file named by the graph, and returns the lines from `symbol.line` to `symbol.endLine` joined with a newline. An unknown id answers 404, a missing `id` answers 400, a file that resolves outside the analysed folder answers 403, and a file that cannot be read answers 500. All four carry an `ErrorResponse`.
 
 Every other path under `/api/` answers 404 with an `ErrorResponse`. Only `GET` and `HEAD` are accepted, anything else answers 405.
 
@@ -22,7 +22,7 @@ The server takes a `webRoot` directory. `GET /` serves `<webRoot>/index.html`, a
 
 ## Safety rules for the server
 
-The server rejects any request whose `Host` header is not `localhost`, `127.0.0.1` or `[::1]` with the configured port, which blocks DNS rebinding. It never reads a path that is not listed in the graph, and it never follows a symlink out of the analysed root. It sets `Cache-Control: no-store` on `/api/*` responses.
+The server rejects any request whose `Host` header is not `localhost`, `127.0.0.1`, `[::1]` or the `--host` it was bound to, each with the configured port, which blocks DNS rebinding. A wildcard bind such as `0.0.0.0` adds no name. It never reads a path that is not listed in the graph, and it never follows a symlink out of the analysed root. It sets `Cache-Control: no-store` on `/api/*` responses.
 
 ## URL state in the web app
 
