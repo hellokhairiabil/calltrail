@@ -38,8 +38,8 @@ node dist/bin.js --help
 ### What it reads
 
 - JavaScript and TypeScript go into one graph, so a call from one into the other is a link like any other.
-- Left out are type declarations (`.d.ts`), JavaScript that lies next to the TypeScript it was compiled from, and folders that start with a dot, such as `.next`.
-- Import aliases such as `@/lib/db` are followed as the nearest `tsconfig.json` or `jsconfig.json` defines them, in the folder of the file or any folder above it. Several apps in one repository can each have their own `@/`. An alias that only a bundler config defines is not known. Add it to a `jsconfig.json` too.
+- Left out are type declarations (`.d.ts`), JavaScript next to the TypeScript it was compiled from, and folders that start with a dot, such as `.next`.
+- Import aliases such as `@/lib/db` come from the nearest `tsconfig.json` or `jsconfig.json`, at or above each file, so every app in a repository can have its own `@/`. An alias that only a bundler config defines is not known. Add it to a `jsconfig.json` too.
 
 ## Using it
 
