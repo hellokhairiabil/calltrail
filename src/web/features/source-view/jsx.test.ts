@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mayHoldJsx } from './jsx.js';
 import { tokenize } from './tokenizer.js';
 import type { TokenType } from './tokens.js';
 
@@ -11,6 +12,16 @@ const textsOf = (type: TokenType, source: string): string[] =>
   tokenize(source, { jsx: true })
     .filter((token) => token.type === type)
     .map((token) => token.text);
+
+describe('mayHoldJsx', () => {
+  it.each(['a.tsx', 'src/b.jsx', 'c.js', 'app/(shop)/[id].test.js', 'D.JS'])('is true for %s', (file) => {
+    expect(mayHoldJsx(file)).toBe(true);
+  });
+
+  it.each(['a.ts', 'b.mts', 'c.cts', 'd.mjs', 'e.cjs', 'f.d.ts', 'js', 'tsx/a.ts', ''])('is false for %s', (file) => {
+    expect(mayHoldJsx(file)).toBe(false);
+  });
+});
 
 describe('JSX tags', () => {
   it('finds the names of opening, closing and self-closing tags', () => {

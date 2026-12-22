@@ -53,7 +53,7 @@ function revealWithin(scroller: HTMLElement, target: HTMLElement): void {
 
 export function createPanel(symbol: SymbolInfo, source: Pick<SourceStore, 'peek' | 'load'>, handlers: PanelHandlers): Panel {
   const lineCount = Math.max(symbol.endLine - symbol.line + 1, 1);
-  const view = createSourceView(symbol.line, lineCount, `Source of ${symbol.name}`);
+  const view = createSourceView(symbol.line, lineCount, `Source of ${symbol.name}`, symbol.file);
 
   const close = h('button', {
     class: 'icon-btn close',

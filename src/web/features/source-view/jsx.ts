@@ -15,6 +15,11 @@ const AFTER_TYPE_PARAMETER = /\s*[,=]|\s+extends\s+(?![\s=/>])/y;
 
 const TEXT = /[^<{]*/y;
 
+/** Whether a file can hold JSX, which its extension tells. In a .ts file `<T>value` is a cast, and .mjs runs as it is. */
+export function mayHoldJsx(file: string): boolean {
+  return /\.(?:tsx|jsx|js)$/i.test(file);
+}
+
 /** Whether the code at the cursor is a tag. Behind a value "<" compares or opens type arguments, as in `a < b`. */
 export function startsTag({ source, jsx, at, previous }: Scanner): boolean {
   if (!jsx || matchAt(TAG_START, source, at) === null) return false;

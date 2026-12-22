@@ -1,4 +1,5 @@
 import { clear, h } from '../../shared/dom.js';
+import { mayHoldJsx } from './jsx.js';
 import { splitIntoLines } from './lines.js';
 import { changedLines } from './marks.js';
 import { tokenize } from './tokenizer.js';
@@ -33,15 +34,17 @@ function tokensToFragment(tokens: readonly Token[]): DocumentFragment {
 }
 
 /** Highlighted lines, or null when the tokenizer failed and plain text should be used instead. */
-function highlight(code: string): Token[][] | null {
+function highlight(code: string, jsx: boolean): Token[][] | null {
   try {
-    return splitIntoLines(tokenize(code));
+    return splitIntoLines(tokenize(code, { jsx }));
   } catch {
     return null;
   }
 }
 
-export function createSourceView(startLine: number, lineCount: number, label: string): SourceView {
+/** Shows the lines of a symbol. The path of its `file` tells in which language they are written. */
+export function createSourceView(startLine: number, lineCount: number, label: string, file: string): SourceView {
+  const jsx = mayHoldJsx(file);
   const element = h('div', { class: 'src', attrs: { role: 'group', tabindex: '0', 'aria-label': label } });
   let rows: HTMLElement[] = [];
   let codeCells: HTMLElement[] = [];
@@ -88,7 +91,7 @@ export function createSourceView(startLine: number, lineCount: number, label: st
     element,
     showPlaceholder: () => build(count, true),
     showCode(code) {
-      const lines = highlight(code);
+      const lines = highlight(code, jsx);
       const texts = code.split('\n');
       if (texts.length !== rows.length) build(texts.length, false);
       element.classList.remove('is-placeholder');
