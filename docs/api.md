@@ -12,7 +12,7 @@ All payload types live in `src/features/graph`.
 
 `GET /api/graph` returns a `Graph` as JSON. The graph is computed once at start-up. Its `root` holds only the name of the folder, so the full path stays on the server.
 
-`GET /api/source?id=<symbolId>` returns a `SourceResponse`. The client sends only a symbol id taken from the graph, never a file path. The server looks the symbol up, reads the file named by the graph, and returns the lines from `symbol.line` to `symbol.endLine` joined with a newline. An unknown id answers 404, a missing `id` answers 400, and both carry an `ErrorResponse`.
+`GET /api/source?id=<symbolId>` returns a `SourceResponse`. The client sends only a symbol id taken from the graph, never a file path. The server looks the symbol up, reads the file named by the graph, and returns the lines from `symbol.line` to `symbol.endLine` joined with a newline. A missing `id` answers 400, an unknown id 404, a file that has become a link out of the folder 403, and a file that can no longer be read 500. All of them carry an `ErrorResponse`.
 
 Every other path under `/api/` answers 404 with an `ErrorResponse`. Only `GET` and `HEAD` are accepted, anything else answers 405.
 
