@@ -76,7 +76,7 @@ The analysis is approximate. It does not follow these yet:
 - Getters, setters and `super()` calls.
 - Functions written in an object that is not itself a top-level constant, such as `return { load() {} }` or `createRouter({ load() {} })`. They count as part of the code around them, and calls to them stay unresolved.
 - What a wrapper makes of a function it gets by name, such as `debounce(save)` or `withAuth(Page)`. React's own wrappers, such as `memo(Page)`, are followed.
-- `lazy(() => import('./page'))`. A lazy `<Page />` leads to this line, not on into the file.
+- `lazy(() => import('./page'))`. A lazy `<Page />` leads to this line at most, not on into the file.
 - `this.method()` in a plain function, and methods of parameters whose type the code never states, such as `req` and `res`. Most of an Express app in plain JavaScript stays "could not resolve".
 - Functions stored with `=`, such as `button.onclick = save`, and classes that are handed over. They are not listed as passed by reference.
 - Packages in the same repository whose `package.json` points at built files, unless `paths` in a `tsconfig.json` leads to their source.
