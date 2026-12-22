@@ -8,7 +8,7 @@ export interface CallRow {
   resolution: Resolution;
   /** The symbol this row opens, or null when the target is not in the project. */
   target: SymbolInfo | null;
-  /** The tag of a component, else the target's name, or the callee as written when there is no target. */
+  /** The tag of a component, else the target's name, or the callee as written when there is no name to show. */
   label: string;
   /** How many call sites were folded into this row. */
   count: number;
@@ -47,10 +47,13 @@ interface Accumulator {
   callee: string;
 }
 
-/** A component goes by its tag, because its target may have a name nobody writes, such as `Panel.render`. */
+/**
+ * A component goes by its tag, because its target may have a name nobody writes, such as `Panel.render`. An
+ * export without a name is called `default`, which says less than the name its caller gave it.
+ */
 function labelOf({ row, callee }: Accumulator): string {
   if (row.kinds.every((kind) => kind === 'render')) return `<${callee}>`;
-  return row.target ? row.target.name : callee;
+  return row.target && row.target.name !== 'default' ? row.target.name : callee;
 }
 
 /**

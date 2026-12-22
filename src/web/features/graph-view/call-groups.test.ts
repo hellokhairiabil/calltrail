@@ -10,7 +10,9 @@ const sym = (name: string, file = 'a.js', line = 1): SymbolInfo => ({
   line,
   endLine: line + 3,
 });
-const table = new Map([sym('main'), sym('helper', 'b.js'), sym('other', 'c.js', 9), sym('Panel.render', 'd.js')].map((s) => [s.id, s]));
+const table = new Map(
+  [sym('main'), sym('helper', 'b.js'), sym('other', 'c.js', 9), sym('Panel.render', 'd.js'), sym('default', 'e.js'), sym('default.save', 'f.js')].map((s) => [s.id, s]),
+);
 const lookup = (id: string) => table.get(id);
 const edge = (over: Partial<Edge>): Edge => ({
   from: 'a.js#main',
@@ -125,6 +127,17 @@ describe('groupEdges', () => {
       lookup,
     );
     expect(groups.resolved.map((r) => r.label)).toEqual(['helper']);
+  });
+
+  it('shows a nameless default export by the name its caller gave it', () => {
+    const groups = groupEdges(
+      [
+        edge({ callee: 'loadPage', to: 'e.js#default', resolution: 'resolved' }),
+        edge({ callee: 'api.save', to: 'f.js#default.save', resolution: 'resolved' }),
+      ],
+      lookup,
+    );
+    expect(groups.resolved.map((r) => r.label)).toEqual(['loadPage', 'default.save']);
   });
 
   it('shows a resolved edge to an unknown symbol as unresolved instead of dropping it', () => {
