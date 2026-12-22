@@ -22,7 +22,7 @@ The server takes a `webRoot` directory. `GET /` serves `<webRoot>/index.html`, a
 
 ## Safety rules for the server
 
-The server rejects any request whose `Host` header is not `localhost`, `127.0.0.1` or `[::1]` with the configured port, which blocks DNS rebinding. It never reads a path that is not listed in the graph, and it never follows a symlink out of the analysed root. It sets `Cache-Control: no-store` on `/api/*` responses.
+The server accepts a request only when its `Host` header is `localhost`, `127.0.0.1`, `[::1]` or the address given with `--host`, followed by the port it listens on. Anything else answers 403, which blocks DNS rebinding. A wildcard such as `--host 0.0.0.0` adds no name to that list. It never reads a path that is not listed in the graph, and it never follows a symlink out of the analysed root. It sets `Cache-Control: no-store` on `/api/*` responses.
 
 ## URL state in the web app
 
