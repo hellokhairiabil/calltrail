@@ -62,7 +62,7 @@ export function createCallLists(handlers: ListHandlers): CallLists {
   ]);
   const unresolved = group('unresolved', 'Could not resolve', 'static analysis could not tell where these go', true);
   const external = group('external', 'Outside the project', 'node_modules, builtins, lib types', true);
-  const callers = group('callers', 'Called by', '', false);
+  const callers = group('callers', 'Used by', '', false);
 
   function resolvedItem(row: CallRow, index: number): HTMLLIElement {
     const target = row.target as SymbolInfo;
@@ -164,9 +164,9 @@ export function createCallLists(handlers: ListHandlers): CallLists {
         return h('li', {}, [button]);
       });
       showGroup(callers, callerItems, callerRows.length);
-      // "Called by 0" is information too: nothing in the project calls this symbol.
+      // "Used by 0" is information too: nothing in the project uses this symbol.
       callers.details.hidden = false;
-      if (callerRows.length === 0) callers.list.append(h('li', { class: 'empty', text: 'Nothing in the project calls this.' }));
+      if (callerRows.length === 0) callers.list.append(h('li', { class: 'empty', text: 'Nothing in the project uses this.' }));
       lists.setSelected(selected < callee.length ? selected : -1);
     },
   };
