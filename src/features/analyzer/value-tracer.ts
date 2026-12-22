@@ -1,0 +1,236 @@
+import { Node, SyntaxKind } from 'ts-morph';
+import type { BindingElement, CallExpression, ObjectLiteralExpression, PropertyAccessExpression, Symbol } from 'ts-morph';
+import { isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap } from './syntax.js';
+import type { FunctionNode } from './syntax.js';
+import type { Writes } from './writes.js';
+
+export interface ValueTracer {
+  /**
+   * The one function, class, object, array or module an expression can evaluate to, or undefined when
+   * the code allows more than one. It follows names, object members, destructuring and functions with a
+   * single result. It never asks for a type: TypeScript gives `c ? f1 : f2` the type of `f1` when both
+   * have the same shape, which would turn a guess into a fact.
+   */
+  valueOf(expression: Node): Node | undefined;
+  /** The same, for what a declaration such as a variable, a property or an assignment holds. */
+  valueOfDeclaration(declaration: Node): Node | undefined;
+}
+
+/** Modules and namespaces: their members are looked up by symbol, not in an object literal. */
+const isNamespace = (node: Node): boolean => Node.isSourceFile(node) || Node.isModuleDeclaration(node);
+
+/** Types say nothing about values, and in JavaScript every `app` in `app.go = f` is listed as a declaration of `app`. */
+const holdsNoValue = (declaration: Node): boolean =>
+  Node.isInterfaceDeclaration(declaration) || Node.isTypeAliasDeclaration(declaration) || Node.isIdentifier(declaration);
+
+const isClass = (node: Node): boolean => Node.isClassDeclaration(node) || Node.isClassExpression(node);
+
+const isLiteralValue = (node: Node): boolean =>
+  isFunctionLiteral(node) || isClass(node) || Node.isObjectLiteralExpression(node) || Node.isArrayLiteralExpression(node) || Node.isNewExpression(node);
+
+const isNothing = (node: Node): boolean => {
+  const value = unwrap(node);
+  return Node.isNullLiteral(value) || Node.isVoidExpression(value) || (Node.isIdentifier(value) && value.getText() === 'undefined');
+};
+
+/** The only thing a function returns, ignoring `return null` and friends: calling those would throw. */
+function onlyResult(fn: FunctionNode): Node | undefined {
+  const body = fn.getBody();
+  if (!body) return undefined;
+  if (!Node.isBlock(body)) return body;
+  const results: Node[] = [];
+  body.forEachDescendant((node, traversal) => {
+    if (isFunctionNode(node) || isClass(node) || Node.isGetAccessorDeclaration(node) || Node.isSetAccessorDeclaration(node)) traversal.skip();
+    else if (Node.isReturnStatement(node)) {
+      const result = node.getExpression();
+      if (result && !isNothing(result)) results.push(result);
+    }
+  });
+  return results.length === 1 ? results[0] : undefined;
+}
+
+/** The property an object literal ends up with, or undefined when a spread or computed key may decide it. */
+function ownProperty(object: ObjectLiteralExpression, name: string): Node | undefined {
+  // The last one wins, so look from the end and stop at anything that could define any name.
+  for (const property of [...object.getProperties()].reverse()) {
+    if (Node.isSpreadAssignment(property)) return undefined;
+    const key = property.getNameNode();
+    if (Node.isComputedPropertyName(key)) return undefined;
+    const text = Node.isStringLiteral(key) || Node.isNoSubstitutionTemplateLiteral(key) ? key.getLiteralText() : key.getText();
+    if (text === name) return property;
+  }
+  return undefined;
+}
+
+/**
+ * True when an object literal stays the object it is written as. One that is an argument, as in
+ * `mix({ a() { this.b() } })`, may have its methods copied to another object, and `this` with them.
+ */
+function isUsedAsWritten(object: Node): boolean {
+  let node = object;
+  let parent = node.getParent();
+  while (parent && unwrap(parent) !== parent) [node, parent] = [parent, parent.getParent()];
+  if (Node.isPropertyAssignment(parent)) return isUsedAsWritten(parent.getParent());
+  return (
+    Node.isVariableDeclaration(parent) ||
+    Node.isReturnStatement(parent) ||
+    Node.isExportAssignment(parent) ||
+    Node.isArrowFunction(parent) ||
+    (Node.isBinaryExpression(parent) && parent.getRight() === node)
+  );
+}
+
+export function createValueTracer(writes: Writes, isSymbolBody: (node: Node) => boolean): ValueTracer {
+  const known = new Map<Node, Node | undefined>();
+
+  const valueOf = (expression: Node): Node | undefined => {
+    const node = unwrap(expression);
+    if (known.has(node)) return known.get(node);
+    known.set(node, undefined); // Something defined in terms of itself has no answer.
+    const value = trace(node);
+    known.set(node, value);
+    return value;
+  };
+
+  const trace = (node: Node): Node | undefined => {
+    if (isSymbolBody(node) || isLiteralValue(node)) return node;
+    if (Node.isIdentifier(node)) {
+      const symbol = symbolOf(node);
+      return symbol && valueOfSymbol(symbol);
+    }
+    if (Node.isPropertyAccessExpression(node)) return valueOfMember(node);
+    if (Node.isThisExpression(node)) return valueOfThis(node);
+    if (Node.isCallExpression(node)) return valueOfCall(node, false);
+    if (Node.isAwaitExpression(node)) {
+      const inner = unwrap(node.getExpression());
+      return Node.isCallExpression(inner) ? valueOfCall(inner, true) : valueOf(inner);
+    }
+    if (Node.isBinaryExpression(node) && node.getOperatorToken().getKind() === SyntaxKind.EqualsToken) return valueOf(node.getRight());
+    return undefined;
+  };
+
+  const valueOfSymbol = (symbol: Symbol): Node | undefined => {
+    const all = symbol.getDeclarations().filter((d) => !holdsNoValue(d));
+    if (all.length > 0 && all.every(isNamespace)) return all[0];
+    // A namespace can only merge with a function or class, which is then the value.
+    const declarations = all.filter((d) => !isNamespace(d));
+    const functions = declarations.filter(Node.isFunctionDeclaration);
+    // Overload signatures have no body. Two bodies are two functions.
+    const candidates = functions.length === declarations.length ? functions.filter((f) => f.hasBody()) : declarations;
+    const [declaration] = candidates;
+    if (!declaration || candidates.length !== 1 || writes.isRewritten(symbol, declaration)) return undefined;
+    return valueOfDeclaration(declaration);
+  };
+
+  const valueOfDeclaration = (declaration: Node): Node | undefined => {
+    if (isFunctionNode(declaration) || isClass(declaration) || isLiteralValue(declaration)) return declaration;
+    if (Node.isVariableDeclaration(declaration) || Node.isPropertyAssignment(declaration) || Node.isPropertyDeclaration(declaration)) {
+      const initializer = declaration.getInitializer();
+      return initializer && valueOf(initializer);
+    }
+    if (Node.isBindingElement(declaration)) return valueOfBinding(declaration);
+    if (Node.isShorthandPropertyAssignment(declaration)) {
+      const target = declaration.getValueSymbol();
+      const symbol = target?.isAlias() ? target.getAliasedSymbol() : target;
+      return symbol && valueOfSymbol(symbol);
+    }
+    if (Node.isExportAssignment(declaration)) return valueOf(declaration.getExpression());
+    // JavaScript declares members by assigning them: `exports.a = b`, `this.a = b`.
+    if (Node.isBinaryExpression(declaration)) return valueOf(declaration.getRight());
+    if (Node.isPropertyAccessExpression(declaration)) {
+      const assignment = declaration.getParent();
+      return Node.isBinaryExpression(assignment) && assignment.getLeft() === declaration ? valueOf(assignment.getRight()) : undefined;
+    }
+    return undefined;
+  };
+
+  const valueOfMember = (access: PropertyAccessExpression): Node | undefined => {
+    const owner = valueOf(access.getExpression());
+    return owner && memberOf(owner, access.getName(), symbolOf(access.getNameNode()));
+  };
+
+  /** Member `name` of a known object. `symbol` is what TypeScript calls that member, if it knows it. */
+  const memberOf = (owner: Node, name: string, symbol: Symbol | undefined): Node | undefined => {
+    if (isNamespace(owner)) return symbol && valueOfSymbol(symbol);
+    if (Node.isObjectLiteralExpression(owner)) {
+      const property = ownProperty(owner, name);
+      if (property) {
+        const own = property.getSymbol();
+        const rewritten = [own, symbol].some((s) => s && writes.isRewritten(s, property));
+        return rewritten ? undefined : valueOfDeclaration(property);
+      }
+    }
+    if (!symbol) return undefined;
+    const [declaration, ...others] = symbol.getDeclarations();
+    if (!declaration || others.length > 0 || writes.isRewritten(symbol, declaration)) return undefined;
+    // `app.go = f` adds a member to exactly the object that `app` holds.
+    if (Node.isPropertyAccessExpression(declaration)) {
+      return valueOf(declaration.getExpression()) === owner ? valueOfDeclaration(declaration) : undefined;
+    }
+    const isStatic = (Node.isMethodDeclaration(declaration) || Node.isPropertyDeclaration(declaration)) && declaration.isStatic();
+    return isClass(owner) && isStatic ? valueOfDeclaration(declaration) : undefined;
+  };
+
+  const valueOfBinding = (element: BindingElement): Node | undefined => {
+    if (element.getDotDotDotToken()) return undefined;
+    const pattern = element.getParent();
+    const holder = pattern.getParent();
+    const initializer = Node.isVariableDeclaration(holder) ? holder.getInitializer() : undefined;
+    const source = initializer ? valueOf(initializer) : Node.isBindingElement(holder) ? valueOfBinding(holder) : undefined;
+    if (!source) return undefined;
+
+    if (Node.isArrayBindingPattern(pattern)) {
+      if (!Node.isArrayLiteralExpression(source)) return undefined;
+      const index = pattern.getElements().findIndex((e) => e === element);
+      const upTo = source.getElements().slice(0, index + 1);
+      const item = upTo[index];
+      return item && !upTo.some(Node.isSpreadElement) ? valueOf(item) : undefined;
+    }
+    const key = element.getPropertyNameNode() ?? element.getNameNode();
+    if (!Node.isIdentifier(key)) return undefined;
+    const name = key.getText();
+    const member = isNamespace(source) ? source.getSymbol()?.getExport(name) : pattern.getType().getProperty(name);
+    return memberOf(source, name, member?.isAlias() ? member.getAliasedSymbol() : member);
+  };
+
+  /** Inside `const o = { a() { this } }` and `o.a = function () { this }`, `this` is `o`. */
+  const valueOfThis = (node: Node): Node | undefined => {
+    const holder = node.getFirstAncestor(
+      (a) => (isFunctionNode(a) && !Node.isArrowFunction(a)) || Node.isPropertyDeclaration(a) || Node.isConstructorDeclaration(a) || Node.isClassStaticBlockDeclaration(a) || Node.isGetAccessorDeclaration(a) || Node.isSetAccessorDeclaration(a),
+    );
+    const parent = holder?.getParent();
+    const object = Node.isFunctionExpression(holder) && Node.isPropertyAssignment(parent) ? parent.getParent() : parent;
+    if (Node.isObjectLiteralExpression(object)) return isUsedAsWritten(object) ? object : undefined;
+    if (!Node.isFunctionExpression(holder)) return undefined;
+    if (!Node.isBinaryExpression(parent)) return undefined;
+    const left = parent.getLeft();
+    return Node.isPropertyAccessExpression(left) || Node.isElementAccessExpression(left) ? valueOf(left.getExpression()) : undefined;
+  };
+
+  /** What loading a module gives: whatever it assigns to `module.exports`, otherwise its exports. */
+  const valueOfModule = (specifier: Node, isImport: boolean): Node | undefined => {
+    const module = specifier.getSymbol();
+    const assigned = module?.getExport('export=');
+    if (!assigned) return module?.getDeclarations().find(Node.isSourceFile);
+    // `import()` wraps `module.exports` in an object of its own.
+    return isImport ? undefined : valueOfSymbol(assigned.isAlias() ? assigned.getAliasedSymbolOrThrow() : assigned);
+  };
+
+  const valueOfCall = (call: CallExpression, awaited: boolean): Node | undefined => {
+    const specifier = loadedModule(call);
+    if (specifier) return isDynamicImport(call) === awaited ? valueOfModule(specifier, awaited) : undefined;
+    const callee = unwrap(call.getExpression());
+    if (Node.isPropertyAccessExpression(callee) && callee.getName() === 'bind') {
+      const bound = valueOf(callee.getExpression());
+      if (isFunctionNode(bound)) return bound;
+    }
+    const fn = valueOf(callee);
+    if (!isFunctionNode(fn)) return undefined;
+    const isGenerator = !Node.isArrowFunction(fn) && fn.isGenerator();
+    if (isGenerator || (fn.isAsync() && !awaited)) return undefined;
+    const result = onlyResult(fn);
+    return result && valueOf(result);
+  };
+
+  return { valueOf, valueOfDeclaration };
+}
