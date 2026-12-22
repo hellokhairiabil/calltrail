@@ -6,7 +6,7 @@ export interface CodeFrame {
   readonly kind: 'code';
   /** A ">" ends the type arguments of a component, as in `<Select<Option> …>`. */
   readonly close: ')' | ']' | '}' | '>';
-  /** The keyword in front of the opening bracket, such as the `if` of `if (`. */
+  /** The keyword in front, such as the `switch` of `switch (` and of `switch (a) {`. */
   readonly head?: Token | undefined;
 }
 
@@ -38,6 +38,8 @@ export interface Previous {
   readonly token: Token;
   readonly end: number;
   readonly isValue: boolean;
+  /** For a closing bracket: the keyword in front of the opening one. */
+  readonly head?: Token | undefined;
 }
 
 /** The source, how far it has been read and what surrounds that point. All parts of the scanner share it. */

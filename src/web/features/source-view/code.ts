@@ -42,9 +42,9 @@ export function readCode(scanner: Scanner): void {
 }
 
 function openBracket(scanner: Scanner, close: CodeFrame['close']): void {
-  const before = scanner.previous?.token;
+  const { frames, previous } = scanner;
   take(scanner, 'plain', scanner.at + 1);
-  scanner.frames.push({ kind: 'code', close, head: before?.type === 'keyword' ? before : undefined });
+  frames.push({ kind: 'code', close, head: previous?.token.type === 'keyword' ? previous.token : previous?.head });
 }
 
 /** Ends the bracket that `close` fits. One that fits nothing is left alone, as a piece of code can start inside. */
@@ -59,7 +59,7 @@ function closeBracket(scanner: Scanner, close: CodeFrame['close']): void {
   }
   if (frame?.kind !== 'code' || frame.close !== close) return;
   frames.pop();
-  if (close === ')' && frame.head && STATEMENT_HEADS.has(frame.head.text) && scanner.previous) {
-    scanner.previous = { ...scanner.previous, isValue: false };
-  }
+  const { previous } = scanner;
+  if (close !== ')' || !frame.head || !previous) return;
+  scanner.previous = { ...previous, head: frame.head, isValue: !STATEMENT_HEADS.has(frame.head.text) };
 }
