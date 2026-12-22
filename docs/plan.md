@@ -1,6 +1,6 @@
 # Calltrail plan
 
-Calltrail lets you read JavaScript by following calls. You pick an entry point, and every function it calls opens in a new panel to the right, so the path through the code stays on one screen.
+Calltrail lets you read JavaScript, TypeScript and React by following calls. You pick an entry point, and each call you follow opens in a new panel to the right, so the path through the code stays on one screen.
 
 ## Architecture
 
@@ -9,11 +9,11 @@ The code is organised by feature. Each feature is one folder with its own code, 
 ## Features, in the order they are built
 
 1. graph holds the data model: symbols, edges and the graph that joins them.
-2. analyzer reads a JavaScript project with ts-morph and produces the graph. It loads the files, indexes every function, method and class, resolves what each call points at, and records the edges.
+2. analyzer reads a JavaScript or TypeScript project with ts-morph and produces the graph. It loads the files, indexes every function, method and class, resolves what each call, component and passed function leads to, and records the edges.
 3. cli adds the `calltrail` command with an `analyze` subcommand that prints the graph as JSON.
 4. source reads the source text of one symbol from the analyzed project and refuses any path outside it.
 5. server serves the graph, the source and the web app on localhost.
-6. web is the browser app: entry point search, stacked panels, source view, callers, noise filters and keyboard navigation.
+6. web is the browser app: entry point search, stacked panels, source view, the list of what uses a function, noise filters and keyboard navigation.
 7. docs covers the README and the known limits.
 
 ## Honest limits
