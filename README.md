@@ -60,6 +60,8 @@ Every call is one of three things, and the app says which:
 - **Outside the project**: it points into a package, one of Node's own modules or a built-in such as `Math.max`. A package that is listed in `package.json` counts even when it is not installed.
 - **Could not resolve**: the target depends on a value the code does not fix, for example a callback parameter, a component that arrives as a prop, a choice (`const h = ready ? start : wait; h()`), a variable that is assigned again (`let h = a; if (x) h = b; h()`), a property assigned in more than one place, or a method on a value that could be one of several classes or whose type is unknown. These are listed, not linked. Showing one guess as a fact would be worse than showing nothing.
 
+A component used as JSX, `<Card />`, is followed like a call, and a class component leads to its `render` method. HTML elements and custom elements are left out. A function that is handed over is only listed when it is clear which one it is, so passing on a prop is not.
+
 A project written without type information resolves fewer method calls than a typed one. That is a limit of static analysis, not a bug.
 
 ### Known gaps
