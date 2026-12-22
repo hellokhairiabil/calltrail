@@ -64,6 +64,8 @@ A component used as JSX, `<Card />`, is followed like a call, and a class compon
 
 A value is followed through names, objects, destructuring, `await`, `bind` and functions that can only return one thing. After `const { open } = useDialog()`, the call `open()` leads to the `open` inside `useDialog`.
 
+In TypeScript files the types you write are trusted. With `svc: Service`, `svc.run()` leads to `Service.run`, unless a class in the project overrides `run`. A method called on an interface stays unresolved, whoever implements it. In JavaScript files the type of a parameter is not trusted, even when a comment states it.
+
 A project written without type information resolves fewer method calls than a typed one. That is a limit of static analysis, not a bug.
 
 ### Known gaps
