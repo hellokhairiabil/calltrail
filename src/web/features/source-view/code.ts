@@ -1,16 +1,10 @@
 import { openTag, startsTag } from './jsx.js';
+import { isKeyword } from './keywords.js';
 import { commentEnd, matchAt, numberEnd, regexEnd, startsComment, startsNumber, stringEnd } from './literals.js';
 import { take } from './scanner.js';
 import type { CodeFrame, Scanner } from './scanner.js';
 import { openTemplate } from './template.js';
 import { canStartValue } from './values.js';
-
-const KEYWORDS = new Set([
-  'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do',
-  'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'get', 'if', 'import', 'in',
-  'instanceof', 'let', 'new', 'null', 'of', 'return', 'set', 'static', 'super', 'switch', 'this', 'throw', 'true',
-  'try', 'typeof', 'undefined', 'var', 'void', 'while', 'with', 'yield',
-]);
 
 /** Behind the parentheses of these a statement starts, so what follows is not an operator. */
 const STATEMENT_HEADS = new Set(['for', 'if', 'while', 'with']);
@@ -41,8 +35,9 @@ export function readCode(scanner: Scanner): void {
     const end = canStartValue(previous) ? regexEnd(source, at) : -1;
     take(scanner, end === -1 ? 'plain' : 'regex', end);
   } else {
-    const word = matchAt(NAME, source, at) ?? matchAt(LONG_SIGN, source, at) ?? '';
-    take(scanner, KEYWORDS.has(word) ? 'keyword' : 'plain', at + word.length);
+    const word = matchAt(NAME, source, at);
+    if (word === null) take(scanner, 'plain', at + (matchAt(LONG_SIGN, source, at)?.length ?? 1));
+    else take(scanner, isKeyword(scanner, word) ? 'keyword' : 'plain', at + word.length);
   }
 }
 
