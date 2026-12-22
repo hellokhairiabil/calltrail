@@ -98,7 +98,30 @@ describe('an object that was built from a known class', () => {
   });
 });
 
+describe('a type that only leads to the class', () => {
+  it('is not enough when a subclass overrides the method', () => {
+    expect(typed('function user<T extends K>(a: T, b: Readonly<K>, c: Pick<K, "m">, d: Partial<K>) { a.m(); b.m(); c.m(); d.m?.(); a.n(); }')).toEqual([
+      'a.m -> unresolved',
+      'a.n -> a.ts#K.n',
+      'b.m -> unresolved',
+      'c.m -> unresolved',
+      'd.m -> unresolved',
+    ]);
+    expect(typed('interface IK extends K {}\nfunction user(k: IK) { k.m(); }')).toEqual(['k.m -> unresolved']);
+  });
+});
+
 describe('other ways to override', () => {
+  it('a static method called through this may be the one of a subclass', () => {
+    const graph = analyzeFiles({ 'a.ts': 'class A { static boot() { this.hook(); A.hook(); } static hook() {} }\nclass B extends A { static hook() {} }' });
+    expect(outcomes(graph, 'a.ts#A.boot')).toEqual(['A.hook -> a.ts#A.hook', 'this.hook -> unresolved']);
+  });
+
+  it('a mixin may extend any class', () => {
+    const graph = analyzeFiles({ 'a.js': 'class A { run() { this.step(); this.other(); } step() {} other() {} }\nconst loud = (Base) => class extends Base { step() {} };\nclass C extends loud(A) {}' });
+    expect(outcomes(graph, 'a.js#A.run')).toEqual(['this.other -> a.js#A.other', 'this.step -> unresolved']);
+  });
+
   it('a field of the parent hides a method of the child', () => {
     const graph = analyzeFiles({ 'a.js': 'class A { m = () => {}; }\nclass B extends A { m() {} go() { this.m(); } }\nfunction user() { new B().m(); }' });
     expect(outcomes(graph, 'a.js#user')).toEqual(['B -> a.js#B', 'new B().m -> unresolved']);
@@ -109,5 +132,18 @@ describe('other ways to override', () => {
     const graph = analyzeFiles({ 'a.js': 'class A { constructor() { this.m = () => {}; } m() {} go() { this.m(); } }\nfunction user() { new A().m(); }' });
     expect(outcomes(graph, 'a.js#A.go')).toEqual(['this.m -> unresolved']);
     expect(outcomes(graph, 'a.js#user')).toEqual(['A -> a.js#A.constructor', 'new A().m -> unresolved']);
+  });
+
+  it('constructor functions inherit through their prototypes', () => {
+    const graph = analyzeFiles({
+      'a.js': `function Animal() {}
+Animal.prototype.speak = function () {};
+Animal.prototype.eat = function () {};
+Animal.prototype.go = function () { this.speak(); this.eat(); };
+function Dog() {}
+Dog.prototype = Object.create(Animal.prototype);
+Dog.prototype.speak = function () {};`,
+    });
+    expect(outcomes(graph, 'a.js#Animal.prototype.go')).toEqual(['this.eat -> a.js#Animal.prototype.eat', 'this.speak -> unresolved']);
   });
 });
