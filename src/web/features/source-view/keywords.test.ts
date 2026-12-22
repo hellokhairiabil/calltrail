@@ -58,3 +58,33 @@ describe('a reserved word as the name of a member', () => {
     expect(keywordsIn('a === null; this == b; undefined => c')).toEqual(['null', 'this', 'undefined']);
   });
 });
+
+describe('as, satisfies, is, of and from', () => {
+  it.each<[string, string[]]>([
+    ['a as B', ['as']],
+    ["a! as B; f() as B; [a] as B; 'a' as B; 1 as B; `a` as B; <a /> as B", ['as', 'as', 'as', 'as', 'as', 'as', 'as']],
+    ['a as Array<B> as this', ['as', 'as', 'this']],
+    ['{ a: 1 } as const satisfies B', ['as', 'const', 'satisfies']],
+    ['this as\n  | A\n  | B', ['this', 'as']],
+    ["import { a as b, default as c } from 'd'", ['import', 'as', 'as', 'from']],
+    ["import * as a from 'b'; export * from 'c'", ['import', 'as', 'from', 'export', 'from']],
+    ["import type from 'a'", ['import', 'from']],
+    ['for (const a of b); for (const { a } of b); for (const [a] of b);', ['for', 'const', 'of', 'for', 'const', 'of', 'for', 'const', 'of']],
+    ['(a): a is B => c; (): this is B => c', ['is', 'this', 'is']],
+  ])('are keywords between two values in %s', (source, expected) => {
+    expect(keywordsIn(source)).toEqual(expected);
+  });
+
+  it.each([
+    'as(a); is.a(b); of(c); from(d)',
+    'a = from - of; from += as; f(of, is)',
+    'a * from; a ? as : of; () => of(b)',
+    '({ as, is, of, from }) => from',
+    'a = { as: A, from: b, is: c }',
+    'a: string\n  from: Date\n  of?: b',
+    'a = b\nof(c)\nfrom(d)',
+    '{ a() {} of(b) {} }',
+  ])('are names in %s', (source) => {
+    expect(keywordsIn(source)).toEqual([]);
+  });
+});

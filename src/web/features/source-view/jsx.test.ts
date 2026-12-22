@@ -45,13 +45,13 @@ describe('JSX tags', () => {
   });
 
   it('goes on with code behind the element', () => {
-    expect(kinds("const a = <b>it's</b> as c, d = 'e' / 2;")).toEqual([
+    expect(kinds("const a = <b>it's</b> || c, d = 'e' / 2;")).toEqual([
       ['keyword', 'const'],
       ['plain', 'a = <'],
       ['tag', 'b'],
       ['plain', ">it's</"],
       ['tag', 'b'],
-      ['plain', '> as c, d ='],
+      ['plain', '> || c, d ='],
       ['string', "'e'"],
       ['plain', '/'],
       ['number', '2'],

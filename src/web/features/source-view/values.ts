@@ -13,7 +13,8 @@ const VALUES = new Set(['false', 'null', 'super', 'this', 'true', 'undefined']);
 
 /** Whether a value ends with this piece, as with `a`, `1`, `f()`, `x!`, `x++` or `<br />`. */
 export function endsValue({ type, text }: Token, previous: Previous | undefined, isAttached: boolean): boolean {
-  if (type === 'keyword') return VALUES.has(text);
+  // `a as const` is a value like any other `a as B`.
+  if (type === 'keyword') return VALUES.has(text) || (text === 'const' && previous?.token.text === 'as');
   if (type !== 'plain' || NAME_START.test(text)) return true;
   if (text === '!' || text === '++' || text === '--') return isAttached && previous?.isValue === true;
   return text === ')' || text === ']' || text === '}' || text === '>' || text === '/>';
