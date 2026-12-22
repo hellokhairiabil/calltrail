@@ -1,4 +1,5 @@
 import type { Edge, EdgeKind, Resolution, SymbolInfo } from '../../../features/graph/index.js';
+import { onOneLine } from './callee-text.js';
 
 /** One line in a "Calls" list: every edge from one symbol to the same target, folded together. */
 export interface CallRow {
@@ -7,7 +8,7 @@ export interface CallRow {
   resolution: Resolution;
   /** The symbol this row opens, or null when the target is not in the project. */
   target: SymbolInfo | null;
-  /** The target's name, or the callee text as written when there is no target. */
+  /** The target's name, or the callee as written, on one line, when there is no target. */
   label: string;
   /** How many call sites were folded into this row. */
   count: number;
@@ -54,7 +55,8 @@ export function groupEdges(edges: readonly Edge[], lookup: (id: string) => Symbo
     const target = edge.resolution === 'resolved' && edge.to !== null ? (lookup(edge.to) ?? null) : null;
     // A resolved edge to an id we do not know is shown honestly as unresolved.
     const resolution: Resolution = edge.resolution === 'resolved' && target === null ? 'unresolved' : edge.resolution;
-    const key = target ? `resolved:${target.id}` : `${resolution}:${edge.callee}`;
+    const callee = onOneLine(edge.callee);
+    const key = target ? `resolved:${target.id}` : `${resolution}:${callee}`;
 
     let entry = rows.get(key);
     if (!entry) {
@@ -64,7 +66,7 @@ export function groupEdges(edges: readonly Edge[], lookup: (id: string) => Symbo
           key,
           resolution,
           target,
-          label: target ? target.name : edge.callee,
+          label: target ? target.name : callee,
           count: 0,
           lines: [],
           kinds: [],

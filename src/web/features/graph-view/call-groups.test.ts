@@ -79,6 +79,18 @@ describe('groupEdges', () => {
     ]);
   });
 
+  it('merges callees that differ only in how the source lays them out', () => {
+    const groups = groupEdges(
+      [
+        edge({ callee: 'db\n    .select()\n    .from', resolution: 'external', line: 2 }),
+        edge({ callee: 'db.select().from', resolution: 'external', line: 9 }),
+        edge({ callee: 'db\n      .select()\n      .from', resolution: 'external', line: 20 }),
+      ],
+      lookup,
+    );
+    expect(groups.external.map((r) => [r.label, r.lines])).toEqual([['db.select().from', [2, 9, 20]]]);
+  });
+
   it('shows a resolved edge to an unknown symbol as unresolved instead of dropping it', () => {
     const groups = groupEdges([edge({ to: 'gone.js#x', resolution: 'resolved', callee: 'x' })], lookup);
     expect(groups.resolved).toEqual([]);
