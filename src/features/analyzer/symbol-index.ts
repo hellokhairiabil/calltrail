@@ -2,7 +2,7 @@ import { Node, SyntaxKind } from 'ts-morph';
 import type { SourceFile } from 'ts-morph';
 import type { SymbolInfo, SymbolKind } from '../graph/index.js';
 import { relativePosix } from './paths.js';
-import { isFunctionLiteral } from './syntax.js';
+import { isFunctionLiteral, unwrap } from './syntax.js';
 
 export interface SymbolIndex {
   /** Every symbol, including `<module>` pseudo-symbols once they have been requested. */
@@ -40,31 +40,33 @@ export function indexSymbols(files: SourceFile[], root: string): SymbolIndex {
     byBody.set(bodyNode, info);
   };
 
+  // Overload signatures, abstract methods and `declare` have no body, so there is nothing to read there.
   for (const sf of files) {
     sf.forEachDescendant((node) => {
       if (Node.isFunctionDeclaration(node)) {
         const name = node.getName();
-        if (name) add(sf, 'function', name, node, node);
+        if (name && node.hasBody()) add(sf, 'function', name, node, node);
       } else if (Node.isClassDeclaration(node)) {
         const name = node.getName();
-        if (name) add(sf, 'class', name, node, node);
+        if (name && !node.isAmbient()) add(sf, 'class', name, node, node);
       } else if (Node.isMethodDeclaration(node)) {
         const cls = node.getParent();
-        if (Node.isClassDeclaration(cls) && cls.getName()) add(sf, 'method', `${cls.getName()}.${node.getName()}`, node, node);
+        if (Node.isClassDeclaration(cls) && cls.getName() && node.hasBody()) add(sf, 'method', `${cls.getName()}.${node.getName()}`, node, node);
       } else if (Node.isConstructorDeclaration(node)) {
         const cls = node.getParent();
-        if (Node.isClassDeclaration(cls) && cls.getName()) add(sf, 'constructor', `${cls.getName()}.constructor`, node, node);
+        if (Node.isClassDeclaration(cls) && cls.getName() && node.hasBody()) add(sf, 'constructor', `${cls.getName()}.constructor`, node, node);
       } else if (Node.isBinaryExpression(node) && node.getOperatorToken().getKind() === SyntaxKind.EqualsToken) {
         // `app.set = function () {}`, `exports.start = () => {}`: a function stored on a property.
         const left = node.getLeft();
-        const right = node.getRight();
+        const right = unwrap(node.getRight());
         if (Node.isPropertyAccessExpression(left) && isFunctionLiteral(right)) {
           const statement = node.getParent();
           const range = Node.isExpressionStatement(statement) ? statement : node;
           add(sf, Node.isArrowFunction(right) ? 'arrow' : 'function', left.getText(), right, range);
         }
       } else if (Node.isVariableDeclaration(node)) {
-        const init = node.getInitializer();
+        const initializer = node.getInitializer();
+        const init = initializer && unwrap(initializer);
         if (isFunctionLiteral(init) && Node.isIdentifier(node.getNameNode())) {
           add(sf, 'arrow', node.getName(), init, node.getVariableStatement() ?? node);
         }
