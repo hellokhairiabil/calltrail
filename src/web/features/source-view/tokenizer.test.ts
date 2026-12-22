@@ -32,6 +32,20 @@ describe('tokenize', () => {
     expect(tokens.at(-1)?.text).toBe('; z');
   });
 
+  it('reads the code inside a template like any other code', () => {
+    const template = '`${ /* } ` */ text.replace(/[`}]/g, "}") }`';
+    expect(tokenize(`x = ${template}; y`)).toEqual([
+      { type: 'plain', text: 'x = ' },
+      { type: 'template', text: template },
+      { type: 'plain', text: '; y' },
+    ]);
+  });
+
+  it('survives templates that are nested deeper than the call stack goes', () => {
+    const source = '`${'.repeat(100_000);
+    expect(tokenize(source)).toEqual([{ type: 'template', text: source }]);
+  });
+
   it('ends an unterminated string at the line break', () => {
     expect(kinds("'abc\nnext")[0]).toEqual(['string', "'abc"]);
   });

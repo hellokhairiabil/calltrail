@@ -46,38 +46,11 @@ export function stringEnd(source: string, start: number): number {
   return source.length;
 }
 
-/** End index of a template literal starting at the backtick at `start`, including nested `${}` expressions. */
-export function templateEnd(source: string, start: number): number {
-  let i = start + 1;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '\\') i += 2;
-    else if (char === '`') return i + 1;
-    else if (char === '$' && source[i + 1] === '{') i = templateExpressionEnd(source, i + 2);
-    else i += 1;
-  }
-  return source.length;
-}
-
-function templateExpressionEnd(source: string, start: number): number {
-  let depth = 1;
+/** End index of the text of a template from `start` on, which is where a "${" or the closing backtick begins. */
+export function templateTextEnd(source: string, start: number): number {
   let i = start;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === '{') depth += 1;
-    else if (char === '}') {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    } else if (char === '`') {
-      i = templateEnd(source, i);
-      continue;
-    } else if (char === "'" || char === '"') {
-      i = stringEnd(source, i);
-      continue;
-    }
-    i += 1;
-  }
-  return source.length;
+  while (i < source.length && source[i] !== '`' && !source.startsWith('${', i)) i += source[i] === '\\' ? 2 : 1;
+  return i;
 }
 
 /** End index of a regex literal at `start`, or -1 when the text does not look like one. */
