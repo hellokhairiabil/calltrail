@@ -10,7 +10,7 @@ const sym = (name: string, file = 'a.js', line = 1): SymbolInfo => ({
   line,
   endLine: line + 3,
 });
-const table = new Map([sym('main'), sym('helper', 'b.js'), sym('other', 'c.js', 9)].map((s) => [s.id, s]));
+const table = new Map([sym('main'), sym('helper', 'b.js'), sym('other', 'c.js', 9), sym('Panel.render', 'd.js')].map((s) => [s.id, s]));
 const lookup = (id: string) => table.get(id);
 const edge = (over: Partial<Edge>): Edge => ({
   from: 'a.js#main',
@@ -89,6 +89,42 @@ describe('groupEdges', () => {
       lookup,
     );
     expect(groups.external.map((r) => [r.label, r.lines])).toEqual([['db.select().from', [2, 9, 20]]]);
+  });
+
+  it('shows a component as the tag its author wrote, wherever it leads', () => {
+    const groups = groupEdges(
+      [
+        edge({ kind: 'render', callee: 'Panel', to: 'd.js#Panel.render', resolution: 'resolved' }),
+        edge({ kind: 'render', callee: 'props.icon', resolution: 'unresolved' }),
+        edge({ kind: 'render', callee: 'Dialog.Title', resolution: 'external' }),
+      ],
+      lookup,
+    );
+    expect(groups.resolved.map((r) => r.label)).toEqual(['<Panel>']);
+    expect(groups.unresolved.map((r) => r.label)).toEqual(['<props.icon>']);
+    expect(groups.external.map((r) => r.label)).toEqual(['<Dialog.Title>']);
+  });
+
+  it('takes the tag from the first use of a component that goes by several names', () => {
+    const groups = groupEdges(
+      [
+        edge({ kind: 'render', callee: 'Card', to: 'b.js#helper', resolution: 'resolved', line: 4 }),
+        edge({ kind: 'render', callee: 'Fancy', to: 'b.js#helper', resolution: 'resolved', line: 5 }),
+      ],
+      lookup,
+    );
+    expect(groups.resolved.map((r) => [r.label, r.count])).toEqual([['<Card>', 2]]);
+  });
+
+  it('keeps the name of the target for a component that is also passed on or called', () => {
+    const groups = groupEdges(
+      [
+        edge({ kind: 'render', callee: 'Card', to: 'b.js#helper', resolution: 'resolved', line: 4 }),
+        edge({ kind: 'callback', callee: 'Card', to: 'b.js#helper', resolution: 'resolved', line: 5 }),
+      ],
+      lookup,
+    );
+    expect(groups.resolved.map((r) => r.label)).toEqual(['helper']);
   });
 
   it('shows a resolved edge to an unknown symbol as unresolved instead of dropping it', () => {
