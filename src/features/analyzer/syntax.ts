@@ -1,0 +1,42 @@
+import { Node, SyntaxKind } from 'ts-morph';
+import type { ArrowFunction, CallExpression, FunctionDeclaration, FunctionExpression, MethodDeclaration, StringLiteral, Symbol } from 'ts-morph';
+
+export type FunctionLiteral = ArrowFunction | FunctionExpression;
+export type FunctionNode = FunctionLiteral | FunctionDeclaration | MethodDeclaration;
+
+export const isFunctionLiteral = (node: Node | undefined): node is FunctionLiteral =>
+  Node.isArrowFunction(node) || Node.isFunctionExpression(node);
+
+export const isFunctionNode = (node: Node | undefined): node is FunctionNode =>
+  isFunctionLiteral(node) || Node.isFunctionDeclaration(node) || Node.isMethodDeclaration(node);
+
+/** The expression inside parentheses and type-only syntax (`as T`, `!`), none of which exists at run time. */
+export function unwrap(node: Node): Node {
+  let inner = node;
+  while (
+    Node.isParenthesizedExpression(inner) ||
+    Node.isAsExpression(inner) ||
+    Node.isSatisfiesExpression(inner) ||
+    Node.isTypeAssertion(inner) ||
+    Node.isNonNullExpression(inner)
+  ) {
+    inner = inner.getExpression();
+  }
+  return inner;
+}
+
+/** The symbol a name stands for, with imports and re-exports followed to where it is declared. */
+export function symbolOf(name: Node): Symbol | undefined {
+  const symbol = name.getSymbol();
+  return symbol?.isAlias() ? symbol.getAliasedSymbol() : symbol;
+}
+
+export const isDynamicImport = (call: CallExpression): boolean => call.getExpression().getKind() === SyntaxKind.ImportKeyword;
+
+/** The `'./x'` in `require('./x')` and `import('./x')`, or undefined for any other call. */
+export function loadedModule(call: CallExpression): StringLiteral | undefined {
+  const callee = call.getExpression();
+  const [specifier, ...rest] = call.getArguments();
+  const loads = isDynamicImport(call) || (Node.isIdentifier(callee) && callee.getText() === 'require' && rest.length === 0);
+  return loads && Node.isStringLiteral(specifier) ? specifier : undefined;
+}
