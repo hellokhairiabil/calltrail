@@ -1,5 +1,5 @@
 import type { Graph } from '../../features/graph/index.js';
-import { createFetchApi } from '../features/api/index.js';
+import { createFetchApi, createRecordedApi } from '../features/api/index.js';
 import { createEntrySearch } from '../features/entry-search/index.js';
 import { createFiltersToolbar, defaultFilters, filterCallers, filterCalls, filterSymbols } from '../features/filters/index.js';
 import type { FilterState } from '../features/filters/index.js';
@@ -67,7 +67,9 @@ async function boot(): Promise<void> {
   const filtersMount = mount('filters');
   const status = mount('status');
 
-  const api = createFetchApi();
+  // The online demo names a recorded project in the page, because no server runs there.
+  const recording = document.querySelector<HTMLMetaElement>('meta[name=calltrail-recording]')?.content;
+  const api = recording ? createRecordedApi(recording) : createFetchApi();
   const hashSync = createHashSync();
 
   status.textContent = 'Loading the call graph…';
