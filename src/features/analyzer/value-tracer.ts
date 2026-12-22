@@ -1,7 +1,7 @@
 import { Node, SyntaxKind } from 'ts-morph';
 import type { BindingElement, CallExpression, ObjectLiteralExpression, PropertyAccessExpression, Symbol } from 'ts-morph';
 import type { OutsideCode } from './outside-code.js';
-import { isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap } from './syntax.js';
+import { isDynamicImport, isFunctionLiteral, isFunctionNode, loadedModule, symbolOf, unwrap, wrapperOf } from './syntax.js';
 import type { FunctionNode } from './syntax.js';
 import { handsBack } from './wrappers.js';
 import type { Writes } from './writes.js';
@@ -9,9 +9,11 @@ import type { Writes } from './writes.js';
 export interface ValueTracer {
   /**
    * The one function, class, object, array or module an expression can evaluate to, or undefined when
-   * the code allows more than one. For something outside the project it is the name that leads there. It follows names, object members, destructuring and functions with a
-   * single result. It never asks for a type: TypeScript gives `c ? f1 : f2` the type of `f1` when both
-   * have the same shape, which would turn a guess into a fact.
+   * the code allows more than one. For something outside the project it is the name that leads there.
+   *
+   * It follows names, object members, destructuring and functions with a single result. It never asks for
+   * a type: TypeScript gives `c ? f1 : f2` the type of `f1` when both have the same shape, which would
+   * turn a guess into a fact.
    */
   valueOf(expression: Node): Node | undefined;
   /** The same, for what a declaration such as a variable, a property or an assignment holds. */
@@ -69,16 +71,14 @@ function ownProperty(object: ObjectLiteralExpression, name: string): Node | unde
  * `mix({ a() { this.b() } })`, may have its methods copied to another object, and `this` with them.
  */
 function isUsedAsWritten(object: Node): boolean {
-  let node = object;
-  let parent = node.getParent();
-  while (parent && unwrap(parent) !== parent) [node, parent] = [parent, parent.getParent()];
+  const parent = wrapperOf(object);
   if (Node.isPropertyAssignment(parent)) return isUsedAsWritten(parent.getParent());
   return (
     Node.isVariableDeclaration(parent) ||
     Node.isReturnStatement(parent) ||
     Node.isExportAssignment(parent) ||
     Node.isArrowFunction(parent) ||
-    (Node.isBinaryExpression(parent) && parent.getRight() === node)
+    (Node.isBinaryExpression(parent) && unwrap(parent.getRight()) === object)
   );
 }
 
