@@ -64,6 +64,7 @@ export function createOutsideCode(root: string, writes: Writes, packages: Packag
     if (Node.isPropertyAccessExpression(node) || Node.isElementAccessExpression(node) || Node.isCallExpression(node) || Node.isNewExpression(node) || Node.isAwaitExpression(node)) {
       return makes(node.getExpression());
     }
+    if (Node.isTaggedTemplateExpression(node)) return makes(node.getTag());
     const symbol = Node.isIdentifier(node) ? symbolOf(node) : undefined;
     if (!symbol) return false;
     const [declaration, ...others] = symbol.getDeclarations();

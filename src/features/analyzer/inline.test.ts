@@ -24,3 +24,9 @@ describe('a function that is run through call or apply', () => {
     expect(outcomes(analyzeFiles({ 'a.js': 'function user(cb) { [].slice.call([1]); cb.call(null); }' }), 'a.js#user')).toEqual(['[].slice.call -> external', 'cb.call -> unresolved']);
   });
 });
+
+describe('a function used as a template tag', () => {
+  it('is called with the template', () => {
+    expect(user('f`a ${1}`;')).toEqual(['f -> a.js#f']);
+  });
+});

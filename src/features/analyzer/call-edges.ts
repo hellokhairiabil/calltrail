@@ -58,6 +58,7 @@ export function collectEdges(files: SourceFile[], index: SymbolIndex, resolver: 
     };
 
     if (Node.isCallExpression(node) || Node.isNewExpression(node)) recordCall(node);
+    else if (Node.isTaggedTemplateExpression(node)) record(node.getTag(), 'call', node);
     else if (Node.isJsxOpeningElement(node) || Node.isJsxSelfClosingElement(node)) recordRender(node);
     else if ((Node.isIdentifier(node) || Node.isPropertyAccessExpression(node)) && isHandedOver(node)) record(node, 'callback', node);
 
