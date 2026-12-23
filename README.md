@@ -6,6 +6,8 @@ calltrail analyses a folder with the TypeScript compiler's own name resolution, 
 
 ![Three panels following a Next.js project from the SignInPage page to the Login component and the signIn action](docs/screenshot.png)
 
+[Try the demo](https://calltrail.hello-khairiabil.workers.dev), which follows a Next.js project and needs nothing installed.
+
 ## Run it
 
 ```sh
